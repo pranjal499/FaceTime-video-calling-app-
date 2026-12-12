@@ -43,65 +43,108 @@ Purpose: remove uncertainty before implementation. These tasks are planning and 
 
 ### AUTH-001 — Select the authentication integration
 
-- [ ] **Task:** Decide whether the project will use Neon Auth directly or Better Auth configured with Neon PostgreSQL.
+- [x] **Task:** Use Neon Managed Better Auth directly through the Neon SDK, with `@neon/neon-js` for the React client and `@neon/auth`/Neon server integration only where the Express server requires auth-specific operations.
 - **Why:** The SDK, session format, database tables, and server-verification API depend on this choice.
 - **Inputs:** Existing Neon dependencies, project plan, official provider documentation.
-- **Output:** A written decision naming the exact package and version.
-- **Acceptance criteria:** The decision states the selected package, version range, browser API, server API, and whether it manages database tables.
+- **Output:** Managed Better Auth on Neon, using the Better Auth API surface and Neon-managed `neon_auth` schema.
+- **Acceptance criteria:** **Completed.** Neon documentation identifies Managed Better Auth as the managed auth service, backed by Better Auth, with users, sessions, and auth configuration stored in `neon_auth`. The target SDK baseline is `@neon/auth` 0.8.1+ / Better Auth 1.7.x compatibility; the React SPA may use `@neon/neon-js` as the project currently targets that SDK family.
 - **Depends on:** None.
 
 ### AUTH-002 — Select V1 sign-in methods
 
-- [ ] **Task:** Decide which login methods V1 supports.
-- **Recommended starting scope:** Email/password or magic-link authentication; add OAuth only if there is a concrete requirement.
+- [x] **Task:** Use email/password authentication for V1.
+- **Selected scope:** Email/password sign-up and sign-in, email verification, password reset, session restoration, and logout. OAuth, magic link, email OTP sign-in, phone auth, and social providers are out of scope for V1.
 - **Why:** Each additional provider increases configuration, callback, testing, and security work.
-- **Acceptance criteria:** The supported methods and explicitly unsupported methods are recorded.
+- **Acceptance criteria:** **Completed.** Email/password is the only V1 sign-in method. Email verification is required for production readiness; password reset is required for a usable account system.
 - **Depends on:** `AUTH-001`.
 
 ### AUTH-003 — Confirm session transport
 
-- [ ] **Task:** Decide whether browser sessions use secure cookies, bearer tokens, or the exact mechanism required by the selected auth integration.
+- [x] **Task:** Use Neon Managed Better Auth's provider-managed HTTP-only session cookie as the primary browser session. When the separate React SPA calls the Express API or Socket.IO server across origins, retrieve the short-lived JWT from the Neon Auth session and send it as a Bearer token.
 - **Why:** HTTP, CORS, CSRF, Socket.IO, and logout behavior all depend on this choice.
 - **Recommended preference:** Use `HttpOnly`, secure, same-site cookies when the deployment topology supports them.
-- **Acceptance criteria:** The decision documents where credentials travel, how the API verifies them, how the browser refreshes them, and how logout revokes them.
+- **Acceptance criteria:** **Completed.** Browser auth uses the Neon session cookie with `credentials: 'include'`. Cross-origin API and WebSocket calls use the session JWT as `Authorization: Bearer <token>` when the cookie cannot be sent directly. The Neon SDK manages session refresh; logout calls Neon Auth sign-out and closes app realtime/media state.
 - **Depends on:** `AUTH-001`.
 
 ### AUTH-004 — Confirm provider user ID format
 
-- [ ] **Task:** Verify the stable ID returned by the selected auth system.
+- [x] **Task:** Use the Neon Auth user ID as the application identity.
 - **Why:** The current Prisma `User.id` field is a UUID.
-- **Acceptance criteria:** The provider ID type is documented as UUID-compatible or a schema-change task is created before implementation.
+- **Acceptance criteria:** **Completed.** Neon’s documented email/password flow returns a UUID-shaped user ID and the JWT `sub` claim contains the same ID from `neon_auth.user.id`. This matches the current Prisma `User.id String @db.Uuid` design. This compatibility must still be verified against the actual project branch before Phase 4 implementation.
 - **Depends on:** `AUTH-001`.
 
 ### AUTH-005 — Define auth-table ownership
 
-- [ ] **Task:** Document which tool owns authentication tables and migrations.
+- [x] **Task:** Neon Managed Better Auth owns authentication tables and upgrades in the `neon_auth` schema. Prisma owns application tables only: `users`, `meetings`, and `meeting_participants`.
 - **Why:** Auth-managed tables must not be accidentally edited by Prisma migrations.
-- **Acceptance criteria:** The document states whether auth tables are managed by Neon Auth, Better Auth, Prisma, SQL migrations, or another supported process.
+- **Acceptance criteria:** **Completed.** Application Prisma migrations must not create, alter, or foreign-key into `neon_auth` unless Neon explicitly documents that operation for the selected integration.
 - **Depends on:** `AUTH-001`.
 
 ### AUTH-006 — Decide existing-data strategy
 
-- [ ] **Task:** Decide whether existing Supabase users and application records are discarded or migrated to Neon.
+- [x] **Task:** Use a fresh Neon development/auth environment for V1 implementation. Existing Supabase development users and records are not part of the initial cutover unless a later migration decision is approved.
 - **Why:** User IDs and meeting ownership must remain consistent if data is retained.
-- **Acceptance criteria:** The project records either `fresh development database` or a concrete export, identity-mapping, import, and verification strategy.
+- **Acceptance criteria:** **Completed.** The current project is treated as development data. A retained-data migration remains a future task and must use an explicit export/import and identity-mapping process; passwords and auth secrets must never be copied manually.
 - **Depends on:** `AUTH-004`, `AUTH-005`.
 
 ### AUTH-007 — Record Phase 0 decision summary
 
-- [ ] **Task:** Add the completed authentication decisions to the planning documentation and project work log.
+- [x] **Task:** Add the completed authentication decisions to the planning documentation and project work log.
 - **Why:** Future implementation must not rely on chat history.
-- **Acceptance criteria:** All decisions from `AUTH-001` through `AUTH-006` are linked and approved before coding begins.
+- **Acceptance criteria:** **Completed.** Decisions, Neon documentation references, required capabilities, and implementation boundaries are recorded in this task file, the V1 authentication plan, and the project work log. No application code was changed.
 - **Depends on:** `AUTH-001`–`AUTH-006`.
 
 ### Phase 0 gate
 
-- [ ] Neon Auth/Better Auth integration is selected.
-- [ ] Supported sign-in methods are selected.
-- [ ] Session transport is selected.
-- [ ] Provider user ID compatibility is known.
-- [ ] Auth-table migration ownership is known.
-- [ ] Existing-data strategy is known.
+- [x] Neon Managed Better Auth integration is selected.
+- [x] Email/password, email verification, password reset, and logout are selected for V1.
+- [x] HTTP-only cookie plus cross-origin JWT transport is selected.
+- [x] Provider user ID compatibility is documented as UUID-compatible, pending project-branch verification.
+- [x] Neon Managed Better Auth owns `neon_auth`; Prisma owns application tables.
+- [x] Fresh Neon development data is selected; retained-data migration is deferred.
+
+### Phase 0 decision record — completed 2026-12-12
+
+#### Final architecture decision
+
+FaceTime will use **Neon Managed Better Auth**, powered by Better Auth, with Neon PostgreSQL as the database. Neon’s managed auth service stores users, sessions, and configuration in the `neon_auth` schema and branches auth state with the database.
+
+#### Required authentication capabilities for this project
+
+The selected service must provide:
+
+- Email/password sign-up.
+- Email/password sign-in.
+- Session restoration and refresh.
+- Logout/session revocation.
+- Email verification before production meeting access.
+- Password reset through Neon’s supported reset flow.
+- A stable user ID usable as the application identity.
+- A session JWT for the separate Express API and Socket.IO server when cross-origin cookies cannot be used directly.
+- Server-verifiable credentials without storing passwords in the FaceTime application schema.
+
+#### Deliberately deferred capabilities
+
+- OAuth/social login.
+- Magic links as a primary login method.
+- Email OTP sign-in.
+- Phone authentication.
+- Organization/administration features.
+- Anonymous meetings.
+
+#### Implementation boundary
+
+Phase 0 is complete, but no authentication code has been implemented. Phase 1 must verify the Neon project/branch and database configuration. Phase 2 will install/configure the correct Neon SDK package and build the React auth flow. Phase 3 will implement Express credential verification. The current repository may still contain Supabase-era package/configuration remnants; removing those belongs to the implementation phases, not this planning gate.
+
+#### Official references consulted
+
+- [About Managed Better Auth](https://neon.com/docs/auth/about)
+- [Authentication flow](https://neon.com/docs/auth/authentication-flow)
+- [Managed Better Auth and Data API SDK](https://neon.com/docs/reference/javascript-sdk)
+- [React quickstart](https://neon.com/docs/auth/quick-start/react)
+- [JWT plugin](https://neon.com/docs/auth/guides/plugins/jwt)
+- [Email verification](https://neon.com/docs/auth/guides/email-verification)
+- [Password reset](https://neon.com/docs/auth/guides/password-reset)
 
 ---
 

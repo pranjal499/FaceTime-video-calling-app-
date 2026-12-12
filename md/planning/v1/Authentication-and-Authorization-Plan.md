@@ -53,6 +53,42 @@ If the selected Neon Auth capability does not provide one of these requirements,
 
 The rest of this document uses **Neon Auth** as the working name for the selected authentication layer. This avoids silently choosing a different provider while keeping the architecture concrete.
 
+### 2.2 Phase 0 decision record — approved 2026-12-12
+
+FaceTime will use **Neon Managed Better Auth**, powered by Better Auth, with Neon PostgreSQL as the database. Neon manages authentication users, sessions, and configuration in the `neon_auth` schema. Prisma remains responsible for application-owned tables only: `users`, `meetings`, and `meeting_participants`.
+
+V1 authentication is limited to:
+
+- Email/password sign-up.
+- Email/password sign-in.
+- Session restoration and refresh.
+- Logout/session revocation.
+- Email verification for production readiness.
+- Password reset.
+
+OAuth, magic links as a primary login method, email OTP sign-in, phone auth, organizations, and anonymous meetings are deferred.
+
+The session mechanism is:
+
+1. Neon Managed Better Auth provides the browser session through its provider-managed HTTP-only cookie.
+2. The React client uses `credentials: 'include'` when talking to the Auth service.
+3. Because FaceTime has a separate Express API and Socket.IO server, the client retrieves the session JWT when needed and sends it as a Bearer token to those services.
+4. The Express and Socket.IO boundaries verify that token and derive the user ID from the trusted `sub` claim.
+
+Neon’s documented email/password flow returns a UUID-shaped user ID, and the JWT `sub` claim represents the ID from `neon_auth.user.id`. This matches the current Prisma `User.id` UUID design, but the actual Neon project/branch must still be checked before implementation.
+
+Existing Supabase development users and records are not part of the initial Neon implementation. The project will use fresh Neon development/auth data. Any future retained-data migration requires a separate export/import and identity-mapping plan; passwords and auth secrets must never be copied manually.
+
+Official references used for this decision:
+
+- [About Managed Better Auth](https://neon.com/docs/auth/about)
+- [Authentication flow](https://neon.com/docs/auth/authentication-flow)
+- [Managed Better Auth and Data API SDK](https://neon.com/docs/reference/javascript-sdk)
+- [React quickstart](https://neon.com/docs/auth/quick-start/react)
+- [JWT plugin](https://neon.com/docs/auth/guides/plugins/jwt)
+- [Email verification](https://neon.com/docs/auth/guides/email-verification)
+- [Password reset](https://neon.com/docs/auth/guides/password-reset)
+
 ---
 
 ## 3. Security goals
