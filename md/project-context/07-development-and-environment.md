@@ -8,6 +8,8 @@ From `app/server`:
 - `pnpm build` — run TypeScript compilation.
 - `pnpm start` — run compiled `dist/app.js`.
 - `pnpm prisma:generate` — generate the Prisma client.
+- `pnpm exec prisma migrate status` — verify migration state.
+- `pnpm exec prisma db pull --print` — read-only schema introspection.
 
 From `app/web`:
 
@@ -21,10 +23,18 @@ The root and `app` packages do not define useful application orchestration scrip
 ## Environment variables observed
 
 - `SERVER_PORT` — port used by the Express HTTP server.
-- `DIRECT_SUPABASE_URL` — PostgreSQL/Supabase connection string used by Prisma.
+- `DATABASE_URL` — server-only Neon PostgreSQL connection string used by the runtime Prisma adapter. The current local value is a Neon pooled endpoint.
+- `DIRECT_DATABASE_URL` — optional server-only direct Neon PostgreSQL connection string for Prisma migrations and schema-engine operations. Prisma falls back to `DATABASE_URL` when this override is not set.
 - `TEST_USER_ID` — temporary host ID used by meeting creation.
 
 Do not commit real values or credentials. A future `.env.example` should document safe placeholders and distinguish public web variables from server-only secrets.
+
+## Neon database connection policy
+
+- Runtime application queries use `DATABASE_URL`.
+- Prisma migration, status, and introspection commands prefer `DIRECT_DATABASE_URL` when available.
+- `prisma7.config.ts` falls back to `DATABASE_URL` for development environments that expose only one Neon URL.
+- The frontend must never receive either database variable.
 
 ## Local setup checklist
 
@@ -32,10 +42,17 @@ Do not commit real values or credentials. A future `.env.example` should documen
 2. Install dependencies in the server and web workspaces.
 3. Configure server environment variables.
 4. Generate Prisma client output.
-5. Apply migrations against a development database if needed.
+5. Verify migration status against the Neon development database.
 6. Start the server and web app separately.
 7. Verify build/lint status before making feature claims.
 
-## Verification status for this documentation pass
+## Phase 1 database verification
 
-No dependency installation, database connection, server start, or frontend build was performed. The documentation is based on static repository inspection only.
+On 2026-12-12, against the configured Neon development endpoint:
+
+- `pnpm.cmd prisma:generate` succeeded and generated Prisma Client 7.10.0 under `app/server/src/generated/prisma`.
+- `pnpm.cmd exec prisma migrate status` succeeded and reported all five migrations up to date.
+- `pnpm.cmd exec prisma db pull --print` succeeded and confirmed the application models, UUID fields, relationships, foreign keys, enum values, participant uniqueness, and indexes.
+- No application migration references the Neon Managed Better Auth `neon_auth` schema.
+
+The actual Neon URL and credentials are intentionally not recorded here.

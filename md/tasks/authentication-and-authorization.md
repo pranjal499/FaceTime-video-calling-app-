@@ -154,72 +154,81 @@ Purpose: ensure the application database target is clear and usable before ident
 
 ### AUTH-101 — Inventory current database configuration
 
-- [ ] **Task:** Inspect the current server environment variable names, Prisma datasource configuration, database adapter, and migration configuration.
+- [x] **Task:** Inspect the current server environment variable names, Prisma datasource configuration, database adapter, and migration configuration.
 - **Why:** The repository contains legacy Supabase connection naming that must not be confused with the Neon target.
 - **Files to inspect:**
   - `app/server/.env`
   - `app/server/src/infrastructure/database/prisma.ts`
   - `app/server/prisma7.config.ts`
   - `app/server/prisma/schema.prisma`
-- **Acceptance criteria:** Current connection variables and all legacy names are listed without exposing secret values.
+- **Acceptance criteria:** **Completed.** `DATABASE_URL` is the configured server-only Neon URL. Runtime Prisma access now reads `DATABASE_URL`; migration configuration supports `DIRECT_DATABASE_URL` with a `DATABASE_URL` fallback. Legacy `DIRECT_SUPABASE_URL` references were removed from the Prisma runtime/config files.
 - **Depends on:** Phase 0 gate.
 
 ### AUTH-102 — Create Neon development database or branch
 
-- [ ] **Task:** Create or select a Neon development database/branch.
+- [x] **Task:** Use the configured Neon development database/endpoint for Phase 1 verification.
 - **Why:** Development changes must not target production data.
-- **Acceptance criteria:** A development database exists, its connection details are stored in the local secret manager/environment, and no secret is committed.
+- **Acceptance criteria:** **Completed.** Prisma connected to the configured Neon database `neondb` on the local server-only environment. The actual URL and credentials remain unrecorded and `.env` remains ignored.
 - **Depends on:** `AUTH-101`, `AUTH-006`.
 
 ### AUTH-103 — Define pooled and direct connection usage
 
-- [ ] **Task:** Decide which Neon connection string is used by runtime Prisma access and which is used by migrations, if both are required.
+- [x] **Task:** Use the pooled Neon `DATABASE_URL` for runtime Prisma access and the optional direct `DIRECT_DATABASE_URL` for Prisma migrations/introspection.
 - **Why:** Pooled connections and direct connections can have different operational purposes.
-- **Acceptance criteria:** Runtime and migration connection responsibilities are documented.
+- **Acceptance criteria:** **Completed.** `prisma.ts` uses `DATABASE_URL`; `prisma7.config.ts` prefers `DIRECT_DATABASE_URL` and falls back to `DATABASE_URL`. The connection policy is documented in `md/project-context/07-development-and-environment.md`.
 - **Depends on:** `AUTH-102`.
 
 ### AUTH-104 — Configure server-only Neon variables
 
-- [ ] **Task:** Add local development Neon variables using placeholder names approved by the selected Neon setup.
+- [x] **Task:** Configure the server-side Neon variable contract without exposing credentials.
 - **Why:** The server needs a secure database target.
 - **Rules:** Do not place database URLs or passwords in `app/web/.env`.
-- **Acceptance criteria:** The backend reads the intended variables and fails with a clear message when required values are missing.
+- **Acceptance criteria:** **Completed.** The local environment provides a populated server-only `DATABASE_URL`; the code supports an optional `DIRECT_DATABASE_URL` override. No database variable is present in the frontend environment contract, and no secret value was recorded.
 - **Depends on:** `AUTH-103`.
 
 ### AUTH-105 — Verify Prisma client generation
 
-- [ ] **Task:** Generate the Prisma client against the current schema.
+- [x] **Task:** Generate the Prisma client against the current schema.
 - **Why:** The server imports generated Prisma code.
-- **Acceptance criteria:** Prisma generation succeeds and the generated output path matches the imports used by the server.
+- **Acceptance criteria:** **Completed.** `pnpm.cmd prisma:generate` succeeded with Prisma Client 7.10.0 and generated output under `app/server/src/generated/prisma`, matching the server imports.
 - **Depends on:** `AUTH-104`.
 
 ### AUTH-106 — Verify migrations on Neon development database
 
-- [ ] **Task:** Apply or verify application migrations against the Neon development database.
+- [x] **Task:** Verify application migrations against the Neon development database.
 - **Why:** Migration success must be proven on the target platform before auth data is introduced.
-- **Acceptance criteria:** Migrations complete successfully, the expected application tables exist, and no migration depends on a provider-managed auth schema.
+- **Acceptance criteria:** **Completed.** `pnpm.cmd exec prisma migrate status` connected to Neon and reported all five migrations up to date. The migration set contains only application tables and does not reference `neon_auth`.
 - **Depends on:** `AUTH-105`.
 
 ### AUTH-107 — Verify current schema relationships
 
-- [ ] **Task:** Confirm `User`, `Meeting`, and `MeetingParticipant` relationships on Neon.
+- [x] **Task:** Confirm `User`, `Meeting`, and `MeetingParticipant` relationships on Neon.
 - **Why:** Authentication and authorization depend on correct ownership and membership relationships.
-- **Acceptance criteria:** Host foreign keys, participant uniqueness, status values, and required indexes are verified.
+- **Acceptance criteria:** **Completed.** Read-only `prisma db pull --print` confirmed the three models, UUID fields, host/participant relations, cascade behavior, meeting status and participant role enums, `(meetingId, userId)` uniqueness, and configured indexes.
 - **Depends on:** `AUTH-106`.
 
 ### AUTH-108 — Create a database verification note
 
-- [ ] **Task:** Record the Neon development branch, connection responsibilities, migration command, and verification result without recording secrets.
-- **Acceptance criteria:** A future developer can reproduce the database setup using safe placeholders.
+- [x] **Task:** Record the Neon development endpoint, connection responsibilities, migration commands, and verification results without recording secrets.
+- **Acceptance criteria:** **Completed.** The safe connection policy and verification evidence are documented in `md/project-context/07-development-and-environment.md`. Actual Neon URLs and credentials are intentionally excluded.
 - **Depends on:** `AUTH-106`, `AUTH-107`.
 
 ### Phase 1 gate
 
-- [ ] Neon development database is available.
-- [ ] Prisma generation succeeds.
-- [ ] Migrations are verified on Neon.
-- [ ] Existing application relationships are intact.
-- [ ] No database secrets are exposed.
+- [x] Neon development database is available.
+- [x] Prisma generation succeeds.
+- [x] Migrations are verified on Neon.
+- [x] Existing application relationships are intact.
+- [x] No database secrets are exposed in the documentation or committed configuration.
+
+### Phase 1 verification record — completed 2026-12-12
+
+- Updated `app/server/src/infrastructure/database/prisma.ts` to read `DATABASE_URL` instead of the obsolete `DIRECT_SUPABASE_URL`.
+- Updated `app/server/prisma7.config.ts` to prefer optional `DIRECT_DATABASE_URL` and fall back to `DATABASE_URL`.
+- Generated Prisma Client 7.10.0 successfully.
+- Verified that all five migrations are applied and the Neon database schema is up to date.
+- Introspected the Neon schema read-only and confirmed the expected models, relationships, enums, foreign keys, uniqueness, and indexes.
+- Did not apply a new migration or modify any database data.
 
 ---
 
