@@ -3,6 +3,8 @@
 import "dotenv/config";
 import { defineConfig, env } from "prisma/config";
 
+const migrationDatabaseUrl = process.env.DIRECT_DATABASE_URL ?? process.env.DATABASE_URL;
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
@@ -12,6 +14,6 @@ export default defineConfig({
 
   //@ts-ignore
   datasource: {
-    url: env('DIRECT_SUPABASE_URL'),
+    url: migrationDatabaseUrl ?? env('DATABASE_URL'),
   },
 });

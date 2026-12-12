@@ -55,6 +55,33 @@ Complete every task in Phase 0 of `md/tasks/authentication-and-authorization.md`
 - No application source code, package manifest, lockfile, Prisma schema, migration, or environment file was modified.
 - Phase 0 is a planning gate; implementation begins in Phase 1/Phase 2 after the approved decisions.
 
+## 2026-12-12 — Completed authentication Phase 1
+
+### Request
+
+Complete every task in Phase 1 of `md/tasks/authentication-and-authorization.md`.
+
+### Work performed
+
+1. Audited `app/server/.env`, Prisma runtime configuration, Prisma migration configuration, schema, package manifest, and ignore rules without printing secret values.
+2. Confirmed the configured server database URL targets Neon and is available only through server-side environment configuration.
+3. Replaced obsolete `DIRECT_SUPABASE_URL` references in Prisma runtime/configuration with the Neon `DATABASE_URL` contract.
+4. Added optional `DIRECT_DATABASE_URL` support for Prisma migration and schema-engine operations, with a safe fallback to `DATABASE_URL`.
+5. Generated Prisma Client 7.10.0 successfully.
+6. Ran a read-only Prisma migration-status check against Neon; all five application migrations are up to date.
+7. Ran read-only Prisma schema introspection against Neon; verified `users`, `meetings`, and `meeting_participants`, their UUID fields, relations, cascades, enums, uniqueness, and indexes.
+8. Documented the pooled/runtime and direct/migration connection policy in `md/project-context/07-development-and-environment.md`.
+9. Marked `AUTH-101` through `AUTH-108` and the Phase 1 gate complete in the task tracker.
+
+### Verification
+
+- Prisma client generation: passed.
+- Neon migration status: passed; database schema up to date.
+- Neon schema introspection: passed; expected application relationships present.
+- No migration was created or applied during this phase.
+- No database data was changed.
+- Secrets were not written into documentation or output intentionally.
+
 ### Next log entry guidance
 
 For each future feature or maintenance session, add the date, request, files changed, decisions, verification performed, and any follow-up risks. Keep this log factual and concise.

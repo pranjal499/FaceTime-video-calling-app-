@@ -4,7 +4,7 @@ import * as dotenv from 'dotenv'
 
 dotenv.config();
 
-const connectionString = process.env.DIRECT_SUPABASE_URL as string;
+const connectionString = process.env.DATABASE_URL as string;
 
 if (!connectionString) throw new Error('DATABASE url not defined');
 
