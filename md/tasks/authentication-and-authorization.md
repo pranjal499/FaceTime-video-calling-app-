@@ -1,0 +1,698 @@
+# FaceTime — Authentication and Authorization Tasks
+
+This file converts [Authentication-and-Authorization-Plan.md](../planning/v1/Authentication-and-Authorization-Plan.md) into small, ordered, verifiable implementation tasks.
+
+## How to use this task list
+
+- Complete tasks in order unless a task explicitly says it can run in parallel.
+- Do not mark a task complete because code exists; mark it complete only after its acceptance criteria pass.
+- Keep each implementation change focused on one task or one small task group.
+- Do not begin implementation until the decisions in Phase 0 are recorded.
+- Never place real secrets, passwords, tokens, or private keys in this file or in source control.
+
+## Status legend
+
+- `[ ]` Not started
+- `[~]` In progress
+- `[x]` Completed and verified
+- `[!]` Blocked by a decision or external dependency
+
+## Dependency flow
+
+```mermaid
+flowchart TD
+    P0[Phase 0: Confirm auth architecture] --> P1[Phase 1: Neon database foundation]
+    P0 --> P2[Phase 2: Auth client and sessions]
+    P1 --> P3[Phase 3: Backend verification middleware]
+    P2 --> P3
+    P3 --> P4[Phase 4: Application-user synchronization]
+    P4 --> P5[Phase 5: Meeting authorization]
+    P3 --> P6[Phase 6: Socket.IO authorization]
+    P5 --> P6
+    P6 --> P7[Phase 7: Media authorization]
+    P5 --> P8[Phase 8: Security verification]
+    P6 --> P8
+    P7 --> P8
+```
+
+---
+
+## Phase 0 — Confirm the authentication architecture
+
+Purpose: remove uncertainty before implementation. These tasks are planning and verification tasks; they should not modify application behavior.
+
+### AUTH-001 — Select the authentication integration
+
+- [ ] **Task:** Decide whether the project will use Neon Auth directly or Better Auth configured with Neon PostgreSQL.
+- **Why:** The SDK, session format, database tables, and server-verification API depend on this choice.
+- **Inputs:** Existing Neon dependencies, project plan, official provider documentation.
+- **Output:** A written decision naming the exact package and version.
+- **Acceptance criteria:** The decision states the selected package, version range, browser API, server API, and whether it manages database tables.
+- **Depends on:** None.
+
+### AUTH-002 — Select V1 sign-in methods
+
+- [ ] **Task:** Decide which login methods V1 supports.
+- **Recommended starting scope:** Email/password or magic-link authentication; add OAuth only if there is a concrete requirement.
+- **Why:** Each additional provider increases configuration, callback, testing, and security work.
+- **Acceptance criteria:** The supported methods and explicitly unsupported methods are recorded.
+- **Depends on:** `AUTH-001`.
+
+### AUTH-003 — Confirm session transport
+
+- [ ] **Task:** Decide whether browser sessions use secure cookies, bearer tokens, or the exact mechanism required by the selected auth integration.
+- **Why:** HTTP, CORS, CSRF, Socket.IO, and logout behavior all depend on this choice.
+- **Recommended preference:** Use `HttpOnly`, secure, same-site cookies when the deployment topology supports them.
+- **Acceptance criteria:** The decision documents where credentials travel, how the API verifies them, how the browser refreshes them, and how logout revokes them.
+- **Depends on:** `AUTH-001`.
+
+### AUTH-004 — Confirm provider user ID format
+
+- [ ] **Task:** Verify the stable ID returned by the selected auth system.
+- **Why:** The current Prisma `User.id` field is a UUID.
+- **Acceptance criteria:** The provider ID type is documented as UUID-compatible or a schema-change task is created before implementation.
+- **Depends on:** `AUTH-001`.
+
+### AUTH-005 — Define auth-table ownership
+
+- [ ] **Task:** Document which tool owns authentication tables and migrations.
+- **Why:** Auth-managed tables must not be accidentally edited by Prisma migrations.
+- **Acceptance criteria:** The document states whether auth tables are managed by Neon Auth, Better Auth, Prisma, SQL migrations, or another supported process.
+- **Depends on:** `AUTH-001`.
+
+### AUTH-006 — Decide existing-data strategy
+
+- [ ] **Task:** Decide whether existing Supabase users and application records are discarded or migrated to Neon.
+- **Why:** User IDs and meeting ownership must remain consistent if data is retained.
+- **Acceptance criteria:** The project records either `fresh development database` or a concrete export, identity-mapping, import, and verification strategy.
+- **Depends on:** `AUTH-004`, `AUTH-005`.
+
+### AUTH-007 — Record Phase 0 decision summary
+
+- [ ] **Task:** Add the completed authentication decisions to the planning documentation and project work log.
+- **Why:** Future implementation must not rely on chat history.
+- **Acceptance criteria:** All decisions from `AUTH-001` through `AUTH-006` are linked and approved before coding begins.
+- **Depends on:** `AUTH-001`–`AUTH-006`.
+
+### Phase 0 gate
+
+- [ ] Neon Auth/Better Auth integration is selected.
+- [ ] Supported sign-in methods are selected.
+- [ ] Session transport is selected.
+- [ ] Provider user ID compatibility is known.
+- [ ] Auth-table migration ownership is known.
+- [ ] Existing-data strategy is known.
+
+---
+
+## Phase 1 — Establish Neon database foundation
+
+Purpose: ensure the application database target is clear and usable before identity synchronization.
+
+### AUTH-101 — Inventory current database configuration
+
+- [ ] **Task:** Inspect the current server environment variable names, Prisma datasource configuration, database adapter, and migration configuration.
+- **Why:** The repository contains legacy Supabase connection naming that must not be confused with the Neon target.
+- **Files to inspect:**
+  - `app/server/.env`
+  - `app/server/src/infrastructure/database/prisma.ts`
+  - `app/server/prisma7.config.ts`
+  - `app/server/prisma/schema.prisma`
+- **Acceptance criteria:** Current connection variables and all legacy names are listed without exposing secret values.
+- **Depends on:** Phase 0 gate.
+
+### AUTH-102 — Create Neon development database or branch
+
+- [ ] **Task:** Create or select a Neon development database/branch.
+- **Why:** Development changes must not target production data.
+- **Acceptance criteria:** A development database exists, its connection details are stored in the local secret manager/environment, and no secret is committed.
+- **Depends on:** `AUTH-101`, `AUTH-006`.
+
+### AUTH-103 — Define pooled and direct connection usage
+
+- [ ] **Task:** Decide which Neon connection string is used by runtime Prisma access and which is used by migrations, if both are required.
+- **Why:** Pooled connections and direct connections can have different operational purposes.
+- **Acceptance criteria:** Runtime and migration connection responsibilities are documented.
+- **Depends on:** `AUTH-102`.
+
+### AUTH-104 — Configure server-only Neon variables
+
+- [ ] **Task:** Add local development Neon variables using placeholder names approved by the selected Neon setup.
+- **Why:** The server needs a secure database target.
+- **Rules:** Do not place database URLs or passwords in `app/web/.env`.
+- **Acceptance criteria:** The backend reads the intended variables and fails with a clear message when required values are missing.
+- **Depends on:** `AUTH-103`.
+
+### AUTH-105 — Verify Prisma client generation
+
+- [ ] **Task:** Generate the Prisma client against the current schema.
+- **Why:** The server imports generated Prisma code.
+- **Acceptance criteria:** Prisma generation succeeds and the generated output path matches the imports used by the server.
+- **Depends on:** `AUTH-104`.
+
+### AUTH-106 — Verify migrations on Neon development database
+
+- [ ] **Task:** Apply or verify application migrations against the Neon development database.
+- **Why:** Migration success must be proven on the target platform before auth data is introduced.
+- **Acceptance criteria:** Migrations complete successfully, the expected application tables exist, and no migration depends on a provider-managed auth schema.
+- **Depends on:** `AUTH-105`.
+
+### AUTH-107 — Verify current schema relationships
+
+- [ ] **Task:** Confirm `User`, `Meeting`, and `MeetingParticipant` relationships on Neon.
+- **Why:** Authentication and authorization depend on correct ownership and membership relationships.
+- **Acceptance criteria:** Host foreign keys, participant uniqueness, status values, and required indexes are verified.
+- **Depends on:** `AUTH-106`.
+
+### AUTH-108 — Create a database verification note
+
+- [ ] **Task:** Record the Neon development branch, connection responsibilities, migration command, and verification result without recording secrets.
+- **Acceptance criteria:** A future developer can reproduce the database setup using safe placeholders.
+- **Depends on:** `AUTH-106`, `AUTH-107`.
+
+### Phase 1 gate
+
+- [ ] Neon development database is available.
+- [ ] Prisma generation succeeds.
+- [ ] Migrations are verified on Neon.
+- [ ] Existing application relationships are intact.
+- [ ] No database secrets are exposed.
+
+---
+
+## Phase 2 — Implement browser authentication and sessions
+
+Purpose: give the frontend a real, testable authentication state.
+
+### AUTH-201 — Create an auth configuration boundary
+
+- [ ] **Task:** Create a frontend auth module that isolates Neon Auth client configuration from React components.
+- **Why:** UI components should not know provider-specific initialization details.
+- **Acceptance criteria:** Components can access auth actions through a small application-facing interface.
+- **Depends on:** `AUTH-001`, `AUTH-003`.
+
+### AUTH-202 — Add browser-safe environment configuration
+
+- [ ] **Task:** Add only provider-approved public configuration to the web environment.
+- **Why:** Public client configuration and server secrets have different trust levels.
+- **Acceptance criteria:** No database URL, server secret, private key, or password is present in frontend configuration.
+- **Depends on:** `AUTH-003`, `AUTH-104`.
+
+### AUTH-203 — Build the sign-up form
+
+- [ ] **Task:** Add a sign-up UI for the selected V1 authentication method.
+- **Why:** Users need a safe entry point to create an account.
+- **Acceptance criteria:** The form validates input, displays provider errors, handles loading state, and does not log credentials.
+- **Depends on:** `AUTH-201`, `AUTH-202`.
+
+### AUTH-204 — Build the login form
+
+- [ ] **Task:** Add a login UI for the selected V1 authentication method.
+- **Why:** Existing users need to establish a session.
+- **Acceptance criteria:** Successful login updates auth state and failed login shows a safe, understandable error.
+- **Depends on:** `AUTH-201`, `AUTH-202`.
+
+### AUTH-205 — Implement logout
+
+- [ ] **Task:** Add logout behavior to the client.
+- **Why:** Users must be able to end their session intentionally.
+- **Acceptance criteria:** Logout calls the provider, clears client auth state, closes active realtime connections if present, and returns the user to a public screen.
+- **Depends on:** `AUTH-201`, `AUTH-204`.
+
+### AUTH-206 — Implement session restoration
+
+- [ ] **Task:** Restore the session on browser refresh and expose loading/authenticated/unauthenticated states.
+- **Why:** A page reload must not briefly show protected content to an unknown state.
+- **Acceptance criteria:** Refreshing an authenticated browser restores the session or safely returns to login; the UI does not rely on cached profile data alone.
+- **Depends on:** `AUTH-201`, `AUTH-204`.
+
+### AUTH-207 — Add auth failure states
+
+- [ ] **Task:** Handle expired, revoked, invalid, and provider-unavailable session states.
+- **Why:** Authentication failures are normal operational conditions, not exceptional UI-only cases.
+- **Acceptance criteria:** The UI provides a recovery path without exposing tokens or internal errors.
+- **Depends on:** `AUTH-206`.
+
+### AUTH-208 — Manually verify browser auth
+
+- [ ] **Task:** Verify signup, login, refresh, logout, invalid credentials, and session expiry using a development account.
+- **Acceptance criteria:** Each scenario is recorded with expected and observed behavior.
+- **Depends on:** `AUTH-203`–`AUTH-207`.
+
+### Phase 2 gate
+
+- [ ] Sign-up works for the selected provider method.
+- [ ] Login works.
+- [ ] Logout works.
+- [ ] Session restoration works.
+- [ ] Auth errors are safe and understandable.
+- [ ] No credentials are logged or committed.
+
+---
+
+## Phase 3 — Add backend session/token verification
+
+Purpose: establish a trusted server-side identity before any protected application operation.
+
+### AUTH-301 — Define the server auth adapter interface
+
+- [ ] **Task:** Define the small set of server operations required from the auth provider: verify request credential, retrieve user ID, optionally revoke/inspect session.
+- **Why:** Application services should not be tightly coupled to provider SDK details.
+- **Acceptance criteria:** The interface describes inputs, successful identity output, and failure categories.
+- **Depends on:** `AUTH-001`, `AUTH-003`.
+
+### AUTH-302 — Configure server auth provider client
+
+- [ ] **Task:** Initialize the provider's server-side verification client with server-only configuration.
+- **Why:** The API must verify credentials using trusted server configuration.
+- **Acceptance criteria:** Missing configuration fails clearly; secrets are not sent to the browser or logs.
+- **Depends on:** `AUTH-301`, `AUTH-104`.
+
+### AUTH-303 — Create authentication middleware
+
+- [ ] **Task:** Implement middleware that reads the approved cookie or bearer credential and verifies it.
+- **Why:** Protected routes need one reusable entry point for identity verification.
+- **Acceptance criteria:** Missing credentials return `401`; invalid/expired credentials return `401`; valid credentials attach a trusted identity.
+- **Depends on:** `AUTH-302`.
+
+### AUTH-304 — Define request identity context
+
+- [ ] **Task:** Define the server-side request context type for authenticated identity.
+- **Suggested fields:** `authUserId`, optional session ID, and minimal claims required by authorization.
+- **Why:** Services need a consistent trusted identity without reading raw tokens.
+- **Acceptance criteria:** Controllers/services can access the verified identity without accepting a client-provided user ID.
+- **Depends on:** `AUTH-303`.
+
+### AUTH-305 — Add protected test endpoint
+
+- [ ] **Task:** Add a temporary or permanent protected endpoint such as `/api/user/me` that returns only safe identity information.
+- **Why:** It is the simplest end-to-end proof that browser auth reaches the backend correctly.
+- **Acceptance criteria:** The endpoint succeeds with a valid session and rejects missing/invalid credentials.
+- **Depends on:** `AUTH-304`.
+
+### AUTH-306 — Add consistent auth errors
+
+- [ ] **Task:** Normalize authentication errors into the project error format.
+- **Why:** Frontend behavior should not depend on provider-specific error text.
+- **Acceptance criteria:** `401` responses contain a stable error code and do not include tokens, secrets, or sensitive provider details.
+- **Depends on:** `AUTH-303`, `AUTH-305`.
+
+### AUTH-307 — Verify backend authentication manually
+
+- [ ] **Task:** Test missing, malformed, expired, revoked, and valid credentials against the backend.
+- **Acceptance criteria:** Observed status codes and response shapes match the authentication contract.
+- **Depends on:** `AUTH-305`, `AUTH-306`.
+
+### Phase 3 gate
+
+- [ ] Backend verifies the selected session/token format.
+- [ ] Trusted identity is available in request context.
+- [ ] Client-provided identity cannot replace verified identity.
+- [ ] Protected endpoint behavior is verified.
+
+---
+
+## Phase 4 — Synchronize application users
+
+Purpose: connect the auth provider identity to the existing Prisma `User` model without duplicating credentials.
+
+### AUTH-401 — Confirm User ID database compatibility
+
+- [ ] **Task:** Verify that the provider ID can be stored in the current `User.id` field.
+- **Acceptance criteria:** The provider ID and Prisma/database type are compatible, or a separate approved schema task exists.
+- **Depends on:** `AUTH-004`, `AUTH-107`.
+
+### AUTH-402 — Implement authenticated user upsert
+
+- [ ] **Task:** Add a service/repository operation that creates or updates an application `User` from the verified identity.
+- **Why:** Auth users need application profile and relationship records.
+- **Acceptance criteria:** The upsert uses only the server-verified provider ID and is safe to run repeatedly.
+- **Depends on:** `AUTH-304`, `AUTH-401`.
+
+### AUTH-403 — Implement `/api/user/sync`
+
+- [ ] **Task:** Add an authenticated endpoint that synchronizes the current application user.
+- **Why:** The frontend needs an explicit application-user initialization step.
+- **Acceptance criteria:** The endpoint cannot sync an arbitrary user ID and returns the current application user.
+- **Depends on:** `AUTH-402`.
+
+### AUTH-404 — Implement `/api/user/me`
+
+- [ ] **Task:** Return the application profile for the verified caller.
+- **Acceptance criteria:** The response is scoped to the authenticated caller and excludes password/auth-provider secrets.
+- **Depends on:** `AUTH-402`.
+
+### AUTH-405 — Implement safe profile updates
+
+- [ ] **Task:** Add profile update validation for fields such as display name, username, and avatar URL.
+- **Why:** Profile data belongs to the application, not the auth provider.
+- **Acceptance criteria:** A user can update only their own profile; fields are validated with Zod; unique username conflicts are handled safely.
+- **Depends on:** `AUTH-404`.
+
+### AUTH-406 — Connect frontend session to application user
+
+- [ ] **Task:** Load `/api/user/me` after session restoration and expose application-user state to the UI.
+- **Acceptance criteria:** The dashboard uses server-returned application data rather than trusting only client auth metadata.
+- **Depends on:** `AUTH-403`, `AUTH-404`, `AUTH-206`.
+
+### AUTH-407 — Verify identity synchronization
+
+- [ ] **Task:** Test first login, repeated login, profile update, logout/login again, and duplicate sync requests.
+- **Acceptance criteria:** Each provider identity maps to one application row and no auth secret is stored in `users`.
+- **Depends on:** `AUTH-403`–`AUTH-406`.
+
+### Phase 4 gate
+
+- [ ] Auth identity maps to one application user.
+- [ ] `/api/user/me` is protected.
+- [ ] Profile updates are self-only.
+- [ ] Duplicate synchronization is safe.
+- [ ] Auth credentials are not duplicated in application tables.
+
+---
+
+## Phase 5 — Implement meeting authorization
+
+Purpose: use verified identity and application relationships to protect meeting data and lifecycle actions.
+
+### AUTH-501 — Define meeting access policy
+
+- [ ] **Task:** Choose membership-first access or authenticated link access.
+- **Recommended V1:** Authenticated link access with a participant record created during an authorized join.
+- **Acceptance criteria:** The selected policy is documented with rules for private meetings, joinability, and participant creation.
+- **Depends on:** `AUTH-006`, Phase 4 gate.
+
+### AUTH-502 — Define authorization policy functions
+
+- [ ] **Task:** Define reusable policies for `canViewMeeting`, `canJoinMeeting`, `canStartMeeting`, `canEndMeeting`, `canCancelMeeting`, and `canLeaveMeeting`.
+- **Why:** Authorization rules should not be duplicated across controllers and sockets.
+- **Acceptance criteria:** Each policy accepts verified identity plus resource data and returns an explicit allow/deny result.
+- **Depends on:** `AUTH-501`.
+
+### AUTH-503 — Remove temporary host identity
+
+- [ ] **Task:** Replace `TEST_USER_ID` as the source of meeting ownership with the verified request identity.
+- **Why:** A fixed environment user is not acceptable for authenticated ownership.
+- **Acceptance criteria:** Meeting creation always derives `hostId` from the authenticated server context.
+- **Depends on:** `AUTH-304`, `AUTH-502`.
+
+### AUTH-504 — Protect meeting creation
+
+- [ ] **Task:** Require authentication and validate meeting creation input.
+- **Acceptance criteria:** Unauthenticated requests fail; authenticated callers become the host; client-supplied host IDs are ignored or rejected.
+- **Depends on:** `AUTH-503`.
+
+### AUTH-505 — Scope meeting lists to the caller
+
+- [ ] **Task:** Update meeting listing so it returns only meetings the caller is allowed to see.
+- **Acceptance criteria:** A user cannot retrieve another user's private meetings by changing a query parameter.
+- **Depends on:** `AUTH-502`.
+
+### AUTH-506 — Protect meeting detail access
+
+- [ ] **Task:** Enforce the selected meeting access policy when fetching a meeting.
+- **Acceptance criteria:** Unauthorized users receive the documented privacy-safe response.
+- **Depends on:** `AUTH-501`, `AUTH-502`.
+
+### AUTH-507 — Protect lifecycle actions
+
+- [ ] **Task:** Enforce host-only rules for start, end, and cancel operations.
+- **Acceptance criteria:** Participants and unrelated authenticated users cannot perform host actions.
+- **Depends on:** `AUTH-502`.
+
+### AUTH-508 — Implement participant join authorization
+
+- [ ] **Task:** Authorize a join request and create/update the participant record according to the selected access policy.
+- **Acceptance criteria:** Unauthorized users cannot create participant records; duplicate joins respect the existing unique constraint.
+- **Depends on:** `AUTH-501`, `AUTH-502`.
+
+### AUTH-509 — Implement participant leave authorization
+
+- [ ] **Task:** Allow a participant to update only their own participation state.
+- **Acceptance criteria:** A user cannot mark another participant as having left.
+- **Depends on:** `AUTH-502`, `AUTH-508`.
+
+### AUTH-510 — Verify negative authorization cases
+
+- [ ] **Task:** Manually test host, participant, unrelated-user, unauthenticated, missing-meeting, and invalid-state scenarios.
+- **Acceptance criteria:** Every permission boundary returns the expected status and does not mutate unauthorized data.
+- **Depends on:** `AUTH-504`–`AUTH-509`.
+
+### Phase 5 gate
+
+- [ ] Meeting host identity comes from verified auth context.
+- [ ] Meeting lists are caller-scoped.
+- [ ] Meeting details enforce access policy.
+- [ ] Host actions are host-only.
+- [ ] Participant join/leave is self-scoped.
+- [ ] Negative authorization cases are verified.
+
+---
+
+## Phase 6 — Authenticate Socket.IO and authorize rooms
+
+Purpose: protect the separate WebSocket boundary and manage temporary room membership.
+
+### AUTH-601 — Define Socket.IO credential transport
+
+- [ ] **Task:** Document how the browser passes the selected session/token to Socket.IO.
+- **Why:** Socket.IO does not automatically inherit every HTTP authentication mechanism.
+- **Acceptance criteria:** The handshake credential source and server verification process are documented.
+- **Depends on:** `AUTH-003`, Phase 3 gate.
+
+### AUTH-602 — Implement Socket.IO handshake verification
+
+- [ ] **Task:** Verify the Socket.IO handshake credential with the same trusted auth adapter used by HTTP.
+- **Acceptance criteria:** Missing, invalid, and expired credentials cannot establish an authenticated socket.
+- **Depends on:** `AUTH-301`–`AUTH-304`, `AUTH-601`.
+
+### AUTH-603 — Attach trusted socket identity
+
+- [ ] **Task:** Attach the verified provider user ID to the socket context.
+- **Acceptance criteria:** Event handlers use socket context identity and never trust a client-provided user ID.
+- **Depends on:** `AUTH-602`.
+
+### AUTH-604 — Authorize `meeting:join`
+
+- [ ] **Task:** Check database meeting access before adding a socket to a room.
+- **Acceptance criteria:** Only authorized users receive `meeting:joined` and room membership.
+- **Depends on:** `AUTH-502`, `AUTH-508`, `AUTH-603`.
+
+### AUTH-605 — Build temporary room membership state
+
+- [ ] **Task:** Store authenticated socket membership in the room manager.
+- **Why:** Presence is temporary state and should not be confused with durable participant records.
+- **Acceptance criteria:** The room manager can add, inspect, and remove a member without becoming the owner of meeting permissions.
+- **Depends on:** `AUTH-604`.
+
+### AUTH-606 — Validate realtime event payloads
+
+- [ ] **Task:** Add Zod schemas for join, leave, heartbeat, signaling, and future media events.
+- **Acceptance criteria:** Invalid event payloads are rejected without crashing the socket server.
+- **Depends on:** `AUTH-604`.
+
+### AUTH-607 — Authorize leave and disconnect cleanup
+
+- [ ] **Task:** Remove temporary membership on explicit leave, disconnect, timeout, and server cleanup.
+- **Acceptance criteria:** Other participants receive one correct departure notification and no stale member remains.
+- **Depends on:** `AUTH-605`, `AUTH-606`.
+
+### AUTH-608 — Handle logout while connected
+
+- [ ] **Task:** Close the socket and media resources when the browser logs out.
+- **Acceptance criteria:** Logout does not leave the user present in an active room.
+- **Depends on:** `AUTH-205`, `AUTH-607`.
+
+### AUTH-609 — Verify realtime authorization
+
+- [ ] **Task:** Test authorized join, unauthorized join, forged user ID, invalid payload, leave, disconnect, and logout scenarios with two browser sessions.
+- **Acceptance criteria:** Room membership and presence behavior match the documented policy.
+- **Depends on:** `AUTH-602`–`AUTH-608`.
+
+### Phase 6 gate
+
+- [ ] Socket handshake is authenticated.
+- [ ] Socket identity is server-derived.
+- [ ] Room join checks database authorization.
+- [ ] Event payloads are validated.
+- [ ] Disconnect/logout cleanup works.
+
+---
+
+## Phase 7 — Authorize WebRTC and mediasoup resources
+
+Purpose: prevent unauthorized users from creating or consuming media resources.
+
+### AUTH-701 — Define media permission policy
+
+- [ ] **Task:** Decide which room members may publish and consume audio/video.
+- **Recommended V1:** Authorized meeting members may publish/consume; host controls meeting lifecycle only.
+- **Acceptance criteria:** The publish, consume, mute, and camera rules are documented.
+- **Depends on:** Phase 6 gate.
+
+### AUTH-702 — Enforce participant limits
+
+- [ ] **Task:** Define and enforce a maximum participant count for V1.
+- **Why:** Media resources are expensive and need bounded usage.
+- **Acceptance criteria:** A room cannot exceed the configured limit through HTTP, Socket.IO, or media events.
+- **Depends on:** `AUTH-701`.
+
+### AUTH-703 — Authorize media transport creation
+
+- [ ] **Task:** Require active authorized room membership before creating WebRTC/mediasoup transports.
+- **Acceptance criteria:** A socket that is not authorized for the meeting cannot create a media transport.
+- **Depends on:** `AUTH-701`, `AUTH-702`.
+
+### AUTH-704 — Authorize media production
+
+- [ ] **Task:** Check room membership before allowing a participant to publish a media producer.
+- **Acceptance criteria:** Producers cannot be created for unauthenticated or removed participants.
+- **Depends on:** `AUTH-703`.
+
+### AUTH-705 — Authorize media consumption
+
+- [ ] **Task:** Check that the consumer belongs to an authorized room participant and that the target producer belongs to the same room.
+- **Acceptance criteria:** A participant cannot consume media from another meeting.
+- **Depends on:** `AUTH-704`.
+
+### AUTH-706 — Clean up media on leave
+
+- [ ] **Task:** Close transports, producers, and consumers when a participant leaves, disconnects, or loses authorization.
+- **Acceptance criteria:** No stale media resource remains after cleanup and remaining participants receive correct updates.
+- **Depends on:** `AUTH-607`, `AUTH-703`–`AUTH-705`.
+
+### AUTH-707 — Verify media authorization
+
+- [ ] **Task:** Test valid media publish/consume, unauthorized socket, removed participant, room mismatch, participant limit, and disconnect cleanup.
+- **Acceptance criteria:** All unauthorized media attempts are rejected and resources are cleaned up.
+- **Depends on:** `AUTH-701`–`AUTH-706`.
+
+### Phase 7 gate
+
+- [ ] Media permissions are documented.
+- [ ] Participant limits are enforced.
+- [ ] Transport creation is protected.
+- [ ] Producer and consumer creation are protected.
+- [ ] Leave/disconnect cleanup is verified.
+
+---
+
+## Phase 8 — Security verification and hardening
+
+Purpose: turn the security design into repeatable evidence.
+
+### AUTH-801 — Add authentication tests
+
+- [ ] **Task:** Test missing, malformed, expired, revoked, and valid credentials.
+- **Acceptance criteria:** Authentication middleware returns stable outcomes for every case.
+- **Depends on:** Phase 3 gate.
+
+### AUTH-802 — Add identity-spoofing tests
+
+- [ ] **Task:** Attempt to create meetings or edit profiles using another user's ID in request bodies, query parameters, and route parameters.
+- **Acceptance criteria:** The server always uses verified identity and rejects or ignores spoofed identity fields.
+- **Depends on:** Phase 4 gate.
+
+### AUTH-803 — Add meeting authorization tests
+
+- [ ] **Task:** Test host, participant, unrelated-user, and unauthenticated access for every meeting action.
+- **Acceptance criteria:** Host-only and participant-only rules are covered.
+- **Depends on:** Phase 5 gate.
+
+### AUTH-804 — Add Socket.IO security tests
+
+- [ ] **Task:** Test handshake failures, forged identity, unauthorized room join, invalid event payloads, and disconnect cleanup.
+- **Acceptance criteria:** Realtime security rules are repeatable in automated or documented integration tests.
+- **Depends on:** Phase 6 gate.
+
+### AUTH-805 — Add secret-leak checks
+
+- [ ] **Task:** Inspect frontend bundles, logs, environment files, and error responses for database URLs, passwords, tokens, and private keys.
+- **Acceptance criteria:** No server secret appears in browser code, committed files, or normal logs.
+- **Depends on:** Phases 1–6.
+
+### AUTH-806 — Add rate and resource limits
+
+- [ ] **Task:** Define limits for login attempts, meeting joins, socket connections, and media resources.
+- **Why:** Authentication and media endpoints can be abused even when authorization is correct.
+- **Acceptance criteria:** The selected limits and enforcement locations are documented and at least the V1 critical limits are implemented.
+- **Depends on:** `AUTH-702`, Phase 6 gate.
+
+### AUTH-807 — Perform manual two-browser security review
+
+- [ ] **Task:** Run a manual security checklist using separate authenticated users and an unauthenticated browser.
+- **Acceptance criteria:** The review covers HTTP, Socket.IO, meeting roles, logout, session expiry, and media access.
+- **Depends on:** `AUTH-801`–`AUTH-806`.
+
+### AUTH-808 — Record security verification results
+
+- [ ] **Task:** Document commands, test cases, expected results, observed results, failures, and follow-up tasks.
+- **Acceptance criteria:** Another developer can repeat the verification without relying on chat history.
+- **Depends on:** `AUTH-807`.
+
+### Phase 8 gate
+
+- [ ] Authentication failures are tested.
+- [ ] Identity spoofing is tested.
+- [ ] Meeting authorization is tested.
+- [ ] Socket authorization is tested.
+- [ ] Secret exposure is checked.
+- [ ] Resource/rate limits are documented.
+- [ ] Two-browser manual review is recorded.
+
+---
+
+## Cross-cutting implementation rules
+
+### Rule 1 — Derive identity only from trusted context
+
+```text
+request.authUserId       ✅ trusted
+socket.authUserId        ✅ trusted
+body.userId              ❌ untrusted
+body.hostId              ❌ untrusted
+query.userId             ❌ untrusted
+```
+
+### Rule 2 — Authentication and authorization are separate tasks
+
+Do not mark authorization complete merely because login works. A valid session identifies a user; policies decide what that user may do.
+
+### Rule 3 — Keep provider details behind adapters
+
+Controllers and services should depend on application-level interfaces rather than importing Neon Auth internals everywhere.
+
+### Rule 4 — Validate all external input
+
+Validate HTTP bodies, route parameters, query strings, Socket.IO payloads, auth callback values, and media-control messages.
+
+### Rule 5 — Protect every boundary
+
+Authentication must be enforced independently for:
+
+- Browser-to-HTTP API.
+- Browser-to-Socket.IO.
+- Socket.IO-to-room membership.
+- Room membership-to-media resources.
+
+### Rule 6 — Do not expose secrets through errors
+
+Errors may be logged server-side in redacted form, but responses and frontend logs must not include credentials or database configuration.
+
+---
+
+## Final V1 completion definition
+
+The authentication and authorization work is complete for V1 only when:
+
+- [ ] The Neon authentication integration and session strategy are documented and approved.
+- [ ] Neon PostgreSQL connectivity and migrations are verified.
+- [ ] Users can sign up, log in, restore sessions, and log out.
+- [ ] Backend requests use verified identity.
+- [ ] Application users synchronize safely.
+- [ ] Meeting ownership and lifecycle permissions are enforced.
+- [ ] Socket.IO handshakes and room joins are authorized.
+- [ ] WebRTC/mediasoup resources require authorized room membership.
+- [ ] Disconnect and logout cleanup works.
+- [ ] Security tests and manual verification are recorded.
+- [ ] No credentials or secrets are exposed.
