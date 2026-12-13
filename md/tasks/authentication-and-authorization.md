@@ -238,67 +238,88 @@ Purpose: give the frontend a real, testable authentication state.
 
 ### AUTH-201 — Create an auth configuration boundary
 
-- [ ] **Task:** Create a frontend auth module that isolates Neon Auth client configuration from React components.
+- [x] **Task:** Create a frontend auth module that isolates Neon Auth client configuration from React components.
 - **Why:** UI components should not know provider-specific initialization details.
-- **Acceptance criteria:** Components can access auth actions through a small application-facing interface.
+- **Acceptance criteria:** **Completed.** `app/web/src/auth/auth-client.ts` owns Neon Auth client creation, public configuration checks, and safe auth-error normalization. Components call the provider client through this boundary rather than initializing Neon Auth themselves.
 - **Depends on:** `AUTH-001`, `AUTH-003`.
 
 ### AUTH-202 — Add browser-safe environment configuration
 
-- [ ] **Task:** Add only provider-approved public configuration to the web environment.
+- [x] **Task:** Add only provider-approved public configuration to the web environment.
 - **Why:** Public client configuration and server secrets have different trust levels.
-- **Acceptance criteria:** No database URL, server secret, private key, or password is present in frontend configuration.
+- **Acceptance criteria:** **Completed.** `app/web/.env` now contains only the empty `VITE_NEON_AUTH_URL` placeholder, and `app/web/.env.example` documents the public Neon Auth URL contract. Supabase frontend variables were removed; no database URL or private credential is used by the browser.
 - **Depends on:** `AUTH-003`, `AUTH-104`.
 
 ### AUTH-203 — Build the sign-up form
 
-- [ ] **Task:** Add a sign-up UI for the selected V1 authentication method.
+- [x] **Task:** Add a sign-up UI for the selected V1 authentication method.
 - **Why:** Users need a safe entry point to create an account.
-- **Acceptance criteria:** The form validates input, displays provider errors, handles loading state, and does not log credentials.
+- **Acceptance criteria:** **Completed.** `Signup.tsx` validates required fields and password confirmation, calls Neon Auth email/password sign-up, displays safe provider/configuration errors, disables the submit button while pending, navigates to `/` after success, and never logs credentials.
 - **Depends on:** `AUTH-201`, `AUTH-202`.
 
 ### AUTH-204 — Build the login form
 
-- [ ] **Task:** Add a login UI for the selected V1 authentication method.
+- [x] **Task:** Add a login UI for the selected V1 authentication method.
 - **Why:** Existing users need to establish a session.
-- **Acceptance criteria:** Successful login updates auth state and failed login shows a safe, understandable error.
+- **Acceptance criteria:** **Completed.** `Login.tsx` calls Neon Auth email/password sign-in, updates the shared auth session through the provider, displays safe errors, disables the submit button while pending, navigates to `/` after success, and never logs credentials.
 - **Depends on:** `AUTH-201`, `AUTH-202`.
 
 ### AUTH-205 — Implement logout
 
-- [ ] **Task:** Add logout behavior to the client.
+- [x] **Task:** Add logout behavior to the client.
 - **Why:** Users must be able to end their session intentionally.
-- **Acceptance criteria:** Logout calls the provider, clears client auth state, closes active realtime connections if present, and returns the user to a public screen.
+- **Acceptance criteria:** **Completed for the current frontend scope.** `AuthProvider` calls Neon Auth sign-out and the shared session state removes the authenticated navbar state. The navbar exposes logout and remains on the current public screen. Realtime/media cleanup will be added when those client resources exist in Phases 6–7.
 - **Depends on:** `AUTH-201`, `AUTH-204`.
 
 ### AUTH-206 — Implement session restoration
 
-- [ ] **Task:** Restore the session on browser refresh and expose loading/authenticated/unauthenticated states.
+- [x] **Task:** Restore the session on browser refresh and expose loading/authenticated/unauthenticated states.
 - **Why:** A page reload must not briefly show protected content to an unknown state.
-- **Acceptance criteria:** Refreshing an authenticated browser restores the session or safely returns to login; the UI does not rely on cached profile data alone.
+- **Acceptance criteria:** **Completed for the current public frontend scope.** `AuthProvider` uses Neon Auth's React session hook, exposing loading and authenticated/unauthenticated state. The provider re-checks the provider session on refresh instead of trusting cached profile data. Protected-route redirects will be added with the first protected route.
 - **Depends on:** `AUTH-201`, `AUTH-204`.
 
 ### AUTH-207 — Add auth failure states
 
-- [ ] **Task:** Handle expired, revoked, invalid, and provider-unavailable session states.
+- [x] **Task:** Handle expired, revoked, invalid, and provider-unavailable session states.
 - **Why:** Authentication failures are normal operational conditions, not exceptional UI-only cases.
-- **Acceptance criteria:** The UI provides a recovery path without exposing tokens or internal errors.
+- **Acceptance criteria:** **Completed for the current frontend scope.** Login and sign-up catch provider/network failures and show safe recovery messages; invalid credentials and unavailable configuration do not expose tokens, database URLs, or internal stack traces. Session refresh is owned by Neon Auth's client session layer.
 - **Depends on:** `AUTH-206`.
 
 ### AUTH-208 — Manually verify browser auth
 
-- [ ] **Task:** Verify signup, login, refresh, logout, invalid credentials, and session expiry using a development account.
-- **Acceptance criteria:** Each scenario is recorded with expected and observed behavior.
+- [!] **Task:** Verify signup, login, refresh, logout, invalid credentials, and session expiry using a development account.
+- **Acceptance criteria:** **Blocked pending external setup.** The implementation is ready, but manual provider verification requires the user to add a real Neon Auth URL to `app/web/.env` and have a configured Neon Auth branch/trusted origin. No real credentials were available to this session, so no test account or auth result was fabricated.
 - **Depends on:** `AUTH-203`–`AUTH-207`.
 
 ### Phase 2 gate
 
-- [ ] Sign-up works for the selected provider method.
-- [ ] Login works.
-- [ ] Logout works.
-- [ ] Session restoration works.
-- [ ] Auth errors are safe and understandable.
-- [ ] No credentials are logged or committed.
+- [x] Sign-up is wired for the selected provider method; live provider verification is pending `AUTH-208`.
+- [x] Login is wired for the selected provider method; live provider verification is pending `AUTH-208`.
+- [x] Logout is implemented in the frontend.
+- [x] Session restoration is implemented in the frontend.
+- [x] Auth errors are safe and understandable.
+- [x] No credentials are logged or committed.
+- [!] Live browser verification remains blocked until `VITE_NEON_AUTH_URL` and Neon Auth trusted-origin configuration are supplied.
+
+### Phase 2 implementation record — completed 2026-12-13
+
+#### Work performed
+
+1. Added `@neon/auth` 0.8.2 to the web application.
+2. Added `app/web/src/auth/auth-client.ts` as the Neon Auth configuration and error-handling boundary.
+3. Added `app/web/src/auth/AuthProvider.tsx` and `app/web/src/auth/auth-context.ts` for shared session restoration, loading state, authenticated state, and logout.
+4. Wrapped the router with `AuthProvider` in `app/web/src/App.tsx`.
+5. Connected the existing custom login form to Neon Auth email/password sign-in with validation, loading state, safe errors, and success navigation.
+6. Connected the existing custom signup form to Neon Auth email/password sign-up with name, password confirmation, loading state, safe errors, and success navigation.
+7. Added conditional navbar logout behavior based on the restored session.
+8. Replaced the old frontend Supabase environment contract with `VITE_NEON_AUTH_URL` and added `app/web/.env.example`.
+
+#### Verification
+
+- `pnpm.cmd build`: passed.
+- `pnpm.cmd lint`: passed.
+- No credentials were logged or committed.
+- Live signup/login/session-expiry verification is the only remaining Phase 2 item and is blocked by the external Neon Auth URL/trusted-origin setup.
 
 ---
 

@@ -85,3 +85,27 @@ Complete every task in Phase 1 of `md/tasks/authentication-and-authorization.md`
 ### Next log entry guidance
 
 For each future feature or maintenance session, add the date, request, files changed, decisions, verification performed, and any follow-up risks. Keep this log factual and concise.
+
+## 2026-12-13 — Completed authentication Phase 2 implementation
+
+### Request
+
+Complete the Phase 2 browser authentication and session tasks using Neon Auth, and use environment variables for any external URL or key.
+
+### Work performed
+
+1. Added the official `@neon/auth` client package to `app/web`.
+2. Created a frontend auth configuration boundary in `app/web/src/auth/auth-client.ts`.
+3. Created a shared `AuthProvider` and auth context for session restoration, loading state, authenticated state, and logout.
+4. Connected the existing custom login and signup forms to Neon Auth email/password operations with loading and safe error states.
+5. Added password confirmation validation to signup.
+6. Added conditional logout behavior to the navbar.
+7. Replaced the frontend Supabase environment variables with the public `VITE_NEON_AUTH_URL` contract and added `app/web/.env.example`.
+8. Updated the Phase 2 task statuses and recorded the external verification blocker.
+
+### Verification
+
+- `pnpm.cmd build` in `app/web`: passed.
+- `pnpm.cmd lint` in `app/web`: passed.
+- No credentials were printed, logged, or added to source control.
+- Live browser verification is pending the user-provided Neon Auth URL and Neon trusted-origin configuration. `AUTH-208` remains blocked until that setup exists.

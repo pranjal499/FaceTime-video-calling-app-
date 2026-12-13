@@ -1,10 +1,43 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { authClient, getAuthConfigurationMessage, getAuthErrorMessage, isNeonAuthConfigured } from '../../auth/auth-client';
 import Navbar from '../home/Navbar';
 import Footer from '../Footer';
 
 export default function Login() {
-    const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const navigate = useNavigate();
+    const [error, setError] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        setError('');
+
+        if (!isNeonAuthConfigured) {
+            setError(getAuthConfigurationMessage());
+            return;
+        }
+
+        const formData = new FormData(event.currentTarget);
+        const email = String(formData.get('email') ?? '').trim();
+        const password = String(formData.get('password') ?? '');
+
+        setIsSubmitting(true);
+
+        try {
+            const result = await authClient.signIn.email({ email, password });
+
+            if (result.error) {
+                setError(getAuthErrorMessage(result.error));
+                return;
+            }
+
+            navigate('/');
+        } catch (submissionError) {
+            setError(getAuthErrorMessage(submissionError));
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -78,22 +111,29 @@ export default function Login() {
                             </a>
                         </div>
 
+                        {error && (
+                            <p className="rounded-lg border border-red-400/30 bg-red-950/30 px-3 py-2 text-sm text-red-200" role="alert">
+                                {error}
+                            </p>
+                        )}
+
                         <button
                             className="w-full cursor-pointer rounded-full bg-[#3739B8] px-[24px] py-[12px] text-base font-semibold text-white transition-colors duration-300 hover:bg-[#BCBFE3] hover:text-[#0e0e0e] focus:outline-none focus:ring-2 focus:ring-[#3739B8] focus:ring-offset-2 focus:ring-offset-[#0A0A0A]"
+                            disabled={isSubmitting}
                             type="submit"
                         >
-                            Login
+                            {isSubmitting ? 'Signing In...' : 'Login'}
                         </button>
                     </form>
 
                     <p className="mt-8 text-center text-base leading-6 text-zinc-400">
                         Don&apos;t have an account?{' '}
-                        <a
+                        <Link
                             className="font-semibold text-[#494bd6] transition-colors duration-300 hover:text-white"
-                            href="#"
+                            to="/signup"
                         >
                             Sign Up
-                        </a>
+                        </Link>
                     </p>
                 </section>
             </main>
