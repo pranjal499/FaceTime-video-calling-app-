@@ -20,6 +20,16 @@ export const router = createBrowserRouter([
         errorElement: <RouteErrorBoundary />,
     },
     {
+        id: 'signup',
+        path: '/signup',
+        lazy: async () => {
+            const module = await import('./landings/auth/Signup');
+
+            return { Component: module.default };
+        },
+        errorElement: <RouteErrorBoundary />,
+    },
+    {
         id: 'not-found',
         path: '*',
         Component: NotFoundPage,
