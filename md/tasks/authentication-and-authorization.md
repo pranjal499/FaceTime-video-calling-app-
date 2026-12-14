@@ -596,67 +596,86 @@ Purpose: protect the separate WebSocket boundary and manage temporary room membe
 
 ### AUTH-601 — Define Socket.IO credential transport
 
-- [ ] **Task:** Document how the browser passes the selected session/token to Socket.IO.
+- [x] **Task:** Document how the browser passes the selected session/token to Socket.IO.
 - **Why:** Socket.IO does not automatically inherit every HTTP authentication mechanism.
 - **Acceptance criteria:** The handshake credential source and server verification process are documented.
 - **Depends on:** `AUTH-003`, Phase 3 gate.
 
 ### AUTH-602 — Implement Socket.IO handshake verification
 
-- [ ] **Task:** Verify the Socket.IO handshake credential with the same trusted auth adapter used by HTTP.
+- [x] **Task:** Verify the Socket.IO handshake credential with the same trusted auth adapter used by HTTP.
 - **Acceptance criteria:** Missing, invalid, and expired credentials cannot establish an authenticated socket.
 - **Depends on:** `AUTH-301`–`AUTH-304`, `AUTH-601`.
 
 ### AUTH-603 — Attach trusted socket identity
 
-- [ ] **Task:** Attach the verified provider user ID to the socket context.
+- [x] **Task:** Attach the verified provider user ID to the socket context.
 - **Acceptance criteria:** Event handlers use socket context identity and never trust a client-provided user ID.
 - **Depends on:** `AUTH-602`.
 
 ### AUTH-604 — Authorize `meeting:join`
 
-- [ ] **Task:** Check database meeting access before adding a socket to a room.
+- [x] **Task:** Check database meeting access before adding a socket to a room.
 - **Acceptance criteria:** Only authorized users receive `meeting:joined` and room membership.
 - **Depends on:** `AUTH-502`, `AUTH-508`, `AUTH-603`.
 
 ### AUTH-605 — Build temporary room membership state
 
-- [ ] **Task:** Store authenticated socket membership in the room manager.
+- [x] **Task:** Store authenticated socket membership in the room manager.
 - **Why:** Presence is temporary state and should not be confused with durable participant records.
 - **Acceptance criteria:** The room manager can add, inspect, and remove a member without becoming the owner of meeting permissions.
 - **Depends on:** `AUTH-604`.
 
 ### AUTH-606 — Validate realtime event payloads
 
-- [ ] **Task:** Add Zod schemas for join, leave, heartbeat, signaling, and future media events.
+- [x] **Task:** Add Zod schemas for join, leave, heartbeat, signaling, and future media events.
 - **Acceptance criteria:** Invalid event payloads are rejected without crashing the socket server.
 - **Depends on:** `AUTH-604`.
 
 ### AUTH-607 — Authorize leave and disconnect cleanup
 
-- [ ] **Task:** Remove temporary membership on explicit leave, disconnect, timeout, and server cleanup.
+- [x] **Task:** Remove temporary membership on explicit leave, disconnect, timeout, and server cleanup.
 - **Acceptance criteria:** Other participants receive one correct departure notification and no stale member remains.
 - **Depends on:** `AUTH-605`, `AUTH-606`.
 
 ### AUTH-608 — Handle logout while connected
 
-- [ ] **Task:** Close the socket and media resources when the browser logs out.
+- [x] **Task:** Close the socket and media resources when the browser logs out.
 - **Acceptance criteria:** Logout does not leave the user present in an active room.
 - **Depends on:** `AUTH-205`, `AUTH-607`.
 
 ### AUTH-609 — Verify realtime authorization
 
-- [ ] **Task:** Test authorized join, unauthorized join, forged user ID, invalid payload, leave, disconnect, and logout scenarios with two browser sessions.
-- **Acceptance criteria:** Room membership and presence behavior match the documented policy.
+- [!] **Task:** Test authorized join, unauthorized join, forged user ID, invalid payload, leave, disconnect, and logout scenarios with two browser sessions.
+- **Acceptance criteria:** **Automated coverage completed; live two-browser verification remains pending** external Neon Auth configuration and a development account. Unit tests cover handshake identity, authorized/unauthorized join, forged identity, invalid payloads, membership, logout, and disconnect cleanup.
 - **Depends on:** `AUTH-602`–`AUTH-608`.
 
 ### Phase 6 gate
 
-- [ ] Socket handshake is authenticated.
-- [ ] Socket identity is server-derived.
-- [ ] Room join checks database authorization.
-- [ ] Event payloads are validated.
-- [ ] Disconnect/logout cleanup works.
+- [x] Socket handshake is authenticated.
+- [x] Socket identity is server-derived.
+- [x] Room join checks database authorization.
+- [x] Event payloads are validated.
+- [x] Disconnect/logout cleanup works.
+
+### Phase 6 implementation record - completed 2026-12-14
+
+1. Added Socket.IO to the HTTP server with the existing `FRONTEND_URL` CORS allowlist.
+2. Added handshake verification using `socket.handshake.auth.token` (or `accessToken`) and the same Neon Auth adapter used by HTTP.
+3. Added trusted `socket.data` identity containing the provider user ID, optional session ID, and credential transport.
+4. Added a temporary in-memory `RoomManager`; durable meeting authorization remains in `MeetingService`.
+5. Added strict Zod validation for join, leave, heartbeat, signaling, and logout payloads.
+6. Added membership-gated join, leave, heartbeat, and signaling events with safe error responses.
+7. Added idempotent explicit-leave, disconnect, and logout cleanup with durable participant leave attempts.
+8. Added tests for room state, JWT handshake verification, forged identity rejection, authorization failures, logout, and disconnect cleanup.
+
+#### Realtime contract
+
+- The browser sends the short-lived Neon JWT as `auth: { token }` when creating the Socket.IO connection.
+- The server verifies that credential before the `connection` event and never accepts `userId` from event payloads.
+- Join payloads contain only `{ meetingId }`; the server calls `MeetingService.joinMeeting(socket.data.authUserId, meetingId)`.
+- Temporary room membership is keyed by meeting ID and socket ID. Durable participant rows remain the source of meeting authorization.
+- `auth:logout` removes memberships, attempts durable leaves, acknowledges the request, and disconnects the socket.
 
 ---
 

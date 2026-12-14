@@ -86,3 +86,12 @@ The actual Neon URL and credentials are intentionally not recorded here.
 - `POST /api/meetings/:meetingId/join` creates or reactivates a participant row only while a meeting is `SCHEDULED` or `LIVE`.
 - Start, end, and cancel are host-only lifecycle operations.
 - Leave updates only the authenticated caller's participant row; hosts must end or cancel instead.
+
+## Phase 6 realtime authorization
+
+- Socket.IO is attached to the same HTTP server and uses `FRONTEND_URL` for its credentialed CORS allowlist.
+- The browser provides the short-lived Neon JWT through `socket.handshake.auth.token` (with `accessToken` accepted as a compatibility alias). Cookie transport is also supported through the handshake headers.
+- The server verifies the handshake with the shared Neon Auth adapter, then stores only the trusted identity in `socket.data`.
+- Realtime meeting events accept meeting IDs and signaling data, never client-supplied user IDs. `meeting:join` calls the database-backed `MeetingService` before room membership is created.
+- `RoomManager` is temporary process-local presence state. It is not a replacement for durable participant authorization.
+- `meeting:leave`, `auth:logout`, and `disconnect` remove temporary state and attempt the durable participant leave operation. Cleanup is best-effort and idempotent.

@@ -23,3 +23,5 @@ The suite uses Node's built-in test runner through `tsx`. It does not require a 
 - `helpers.ts` — isolated EdDSA test-token and JWKS fixtures.
 
 Live valid/revoked-token checks still belong to the environment verification checklist and require a configured Neon Auth branch.
+
+Phase 6 realtime tests also cover `RoomManager`, Socket.IO handshake verification, server-derived identity, strict event payloads, authorization failures, logout, and disconnect cleanup.
