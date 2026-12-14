@@ -497,75 +497,96 @@ Purpose: use verified identity and application relationships to protect meeting 
 
 ### AUTH-501 — Define meeting access policy
 
-- [ ] **Task:** Choose membership-first access or authenticated link access.
+- [x] **Task:** Choose membership-first access or authenticated link access.
 - **Recommended V1:** Authenticated link access with a participant record created during an authorized join.
-- **Acceptance criteria:** The selected policy is documented with rules for private meetings, joinability, and participant creation.
+- **Acceptance criteria:** **Completed.** V1 uses authenticated link access: any authenticated user with a valid meeting ID may join while the meeting is `SCHEDULED` or `LIVE`; joining creates or reactivates a participant row; viewing requires the host or an active participant; `ENDED` and `CANCELLED` meetings cannot be joined.
 - **Depends on:** `AUTH-006`, Phase 4 gate.
 
 ### AUTH-502 — Define authorization policy functions
 
-- [ ] **Task:** Define reusable policies for `canViewMeeting`, `canJoinMeeting`, `canStartMeeting`, `canEndMeeting`, `canCancelMeeting`, and `canLeaveMeeting`.
+- [x] **Task:** Define reusable policies for `canViewMeeting`, `canJoinMeeting`, `canStartMeeting`, `canEndMeeting`, `canCancelMeeting`, and `canLeaveMeeting`.
 - **Why:** Authorization rules should not be duplicated across controllers and sockets.
-- **Acceptance criteria:** Each policy accepts verified identity plus resource data and returns an explicit allow/deny result.
+- **Acceptance criteria:** **Completed.** `meeting.policy.ts` contains all six reusable policy functions. Each returns `{ allowed, reason }` and never reads client-supplied identity.
 - **Depends on:** `AUTH-501`.
 
 ### AUTH-503 — Remove temporary host identity
 
-- [ ] **Task:** Replace `TEST_USER_ID` as the source of meeting ownership with the verified request identity.
+- [x] **Task:** Replace `TEST_USER_ID` as the source of meeting ownership with the verified request identity.
 - **Why:** A fixed environment user is not acceptable for authenticated ownership.
-- **Acceptance criteria:** Meeting creation always derives `hostId` from the authenticated server context.
+- **Acceptance criteria:** **Completed.** Meeting creation receives the host only from `req.auth.authUserId`; `TEST_USER_ID` is no longer used by meeting creation.
 - **Depends on:** `AUTH-304`, `AUTH-502`.
 
 ### AUTH-504 — Protect meeting creation
 
-- [ ] **Task:** Require authentication and validate meeting creation input.
-- **Acceptance criteria:** Unauthenticated requests fail; authenticated callers become the host; client-supplied host IDs are ignored or rejected.
+- [x] **Task:** Require authentication and validate meeting creation input.
+- **Acceptance criteria:** **Completed.** `POST /api/meetings` requires `requireAuth`, validates a strict title/scheduled-time schema, derives the host from trusted identity, and rejects unknown fields such as `hostId`.
 - **Depends on:** `AUTH-503`.
 
 ### AUTH-505 — Scope meeting lists to the caller
 
-- [ ] **Task:** Update meeting listing so it returns only meetings the caller is allowed to see.
-- **Acceptance criteria:** A user cannot retrieve another user's private meetings by changing a query parameter.
+- [x] **Task:** Update meeting listing so it returns only meetings the caller is allowed to see.
+- **Acceptance criteria:** **Completed.** `GET /api/meetings` queries only meetings where the caller is the host or an associated participant; no user identity query parameter is accepted.
 - **Depends on:** `AUTH-502`.
 
 ### AUTH-506 — Protect meeting detail access
 
-- [ ] **Task:** Enforce the selected meeting access policy when fetching a meeting.
-- **Acceptance criteria:** Unauthorized users receive the documented privacy-safe response.
+- [x] **Task:** Enforce the selected meeting access policy when fetching a meeting.
+- **Acceptance criteria:** **Completed.** `GET /api/meetings/:meetingId` returns `404 MEETING_NOT_FOUND` for unrelated users, avoiding disclosure of whether a private meeting exists.
 - **Depends on:** `AUTH-501`, `AUTH-502`.
 
 ### AUTH-507 — Protect lifecycle actions
 
-- [ ] **Task:** Enforce host-only rules for start, end, and cancel operations.
-- **Acceptance criteria:** Participants and unrelated authenticated users cannot perform host actions.
+- [x] **Task:** Enforce host-only rules for start, end, and cancel operations.
+- **Acceptance criteria:** **Completed.** Start is allowed only from `SCHEDULED`, end only from `LIVE`, and cancel only for active meetings; non-hosts receive `403 MEETING_FORBIDDEN`.
 - **Depends on:** `AUTH-502`.
 
 ### AUTH-508 — Implement participant join authorization
 
-- [ ] **Task:** Authorize a join request and create/update the participant record according to the selected access policy.
-- **Acceptance criteria:** Unauthorized users cannot create participant records; duplicate joins respect the existing unique constraint.
+- [x] **Task:** Authorize a join request and create/update the participant record according to the selected access policy.
+- **Acceptance criteria:** **Completed.** `POST /api/meetings/:meetingId/join` allows authenticated-link joins only for active meetings and uses Prisma upsert on `(meetingId, userId)` so duplicate joins are safe.
 - **Depends on:** `AUTH-501`, `AUTH-502`.
 
 ### AUTH-509 — Implement participant leave authorization
 
-- [ ] **Task:** Allow a participant to update only their own participation state.
-- **Acceptance criteria:** A user cannot mark another participant as having left.
+- [x] **Task:** Allow a participant to update only their own participation state.
+- **Acceptance criteria:** **Completed.** `POST /api/meetings/:meetingId/leave` updates only the authenticated caller's active `PARTICIPANT` row. Hosts must end or cancel the meeting instead of leaving it.
 - **Depends on:** `AUTH-502`, `AUTH-508`.
 
 ### AUTH-510 — Verify negative authorization cases
 
-- [ ] **Task:** Manually test host, participant, unrelated-user, unauthenticated, missing-meeting, and invalid-state scenarios.
-- **Acceptance criteria:** Every permission boundary returns the expected status and does not mutate unauthorized data.
+- [!] **Task:** Verify negative authorization cases.
+- **Acceptance criteria:** **Automated coverage completed; live two-user database verification pending.** Tests cover host, participant, unrelated-user, unauthenticated, missing-meeting, ended-meeting, invalid-state, and forged-host scenarios using policy/service fixtures and HTTP route checks. A live two-user check still requires a configured Neon Auth development environment and database records.
 - **Depends on:** `AUTH-504`–`AUTH-509`.
 
 ### Phase 5 gate
 
-- [ ] Meeting host identity comes from verified auth context.
-- [ ] Meeting lists are caller-scoped.
-- [ ] Meeting details enforce access policy.
-- [ ] Host actions are host-only.
-- [ ] Participant join/leave is self-scoped.
-- [ ] Negative authorization cases are verified.
+- [x] Meeting host identity comes from verified auth context.
+- [x] Meeting lists are caller-scoped.
+- [x] Meeting details enforce access policy.
+- [x] Host actions are host-only.
+- [x] Participant join/leave is self-scoped.
+- [x] Automated negative authorization cases are verified.
+- [!] Live two-user/database negative authorization review remains pending external Neon Auth setup.
+
+### Phase 5 implementation record — completed 2026-12-14
+
+#### Work performed
+
+1. Selected and documented authenticated-link access for V1 meetings.
+2. Added reusable view, join, lifecycle, and leave authorization policies.
+3. Replaced temporary `TEST_USER_ID` meeting ownership with verified request identity.
+4. Rebuilt meeting routes under `/api/meetings` with authentication on every operation.
+5. Added caller-scoped meeting creation, listing, and detail access.
+6. Added host-only start, end, and cancel enforcement with state validation.
+7. Added participant join upsert and self-scoped leave behavior.
+8. Added host participant creation during meeting creation.
+9. Added policy, service, and HTTP negative authorization tests.
+
+#### Verification
+
+- Server `pnpm.cmd test`: 23 tests passed.
+- Server `pnpm.cmd build`: passed.
+- Live two-user/database verification remains pending Neon Auth configuration.
 
 ---
 

@@ -179,3 +179,27 @@ Complete the application-user synchronization and profile-management phase.
 - Web build: passed.
 - Web lint: passed.
 - Live Neon Auth/database verification is pending the configured Neon Auth environment and development account.
+
+## 2026-12-14 — Completed authentication Phase 5 implementation
+
+### Request
+
+Implement meeting authorization and add tests for every important authorization boundary.
+
+### Work performed
+
+1. Selected authenticated-link access for V1 meetings and documented joinability rules.
+2. Added reusable meeting authorization policies for view, join, start, end, cancel, and leave.
+3. Replaced temporary meeting ownership with the verified authenticated caller.
+4. Added authenticated `/api/meetings` routes for creation, listing, details, join, leave, start, end, and cancel.
+5. Added caller-scoped listing, privacy-safe detail access, host-only lifecycle actions, participant upsert joins, and self-scoped leaves.
+6. Added host participant creation when a meeting is created.
+7. Added policy and service tests plus unauthenticated HTTP route tests.
+8. Updated the Phase 5 task tracker and development documentation.
+
+### Verification
+
+- Server tests: 23 passed.
+- Server build: passed.
+- Automated negative authorization coverage includes host, participant, unrelated user, unauthenticated, missing meeting, invalid state, duplicate join, and forged host cases.
+- Live two-user/database verification remains pending Neon Auth configuration and a development account.

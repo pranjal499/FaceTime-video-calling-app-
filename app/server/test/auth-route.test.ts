@@ -51,6 +51,32 @@ test('POST /api/user/sync rejects unauthenticated callers before database access
     }
 });
 
+test('meeting routes reject unauthenticated creation and listing requests', async () => {
+    clearAuthEnvironment();
+    const { default: app } = await import('../src/app.js');
+    const server = createServer(app);
+
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+
+    try {
+        const createResponse = await fetch(`http://127.0.0.1:${address.port}/api/meetings`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ title: 'forged meeting' }),
+        });
+        const listResponse = await fetch(`http://127.0.0.1:${address.port}/api/meetings`);
+
+        assert.equal(createResponse.status, 401);
+        assert.equal(listResponse.status, 401);
+        assert.equal((await createResponse.json()).error.code, 'AUTH_MISSING_CREDENTIAL');
+        assert.equal((await listResponse.json()).error.code, 'AUTH_MISSING_CREDENTIAL');
+    } finally {
+        await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+});
+
 test('GET /api/auth/me rejects malformed bearer credentials without leaking details', async () => {
     process.env.NEON_AUTH_BASE_URL = 'https://auth.example.test/auth';
     process.env.NEON_AUTH_JWKS_URL = 'https://auth.example.test/auth/jwks';

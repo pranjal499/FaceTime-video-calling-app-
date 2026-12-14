@@ -1,10 +1,12 @@
-import { MeetingStatus } from '../../generated/prisma/enums.js';
+import type { MeetingStatus, ParticipantRole } from '../../generated/prisma/enums.js';
 
-export interface MeetingPayload {
-    hostId: string,
-    title: string,
-    scheduledAt: Date,
-    status: MeetingStatus,
-    startedAt: Date,
-    endedAt: Date,
-}
+export type MeetingAccessData = {
+    id: string;
+    hostId: string;
+    status: MeetingStatus;
+    participants: Array<{
+        userId: string;
+        role: ParticipantRole;
+        leftAt: Date | null;
+    }>;
+};

@@ -1,6 +1,6 @@
 # Server Test Suite
 
-These tests cover the Neon Auth backend boundary implemented in Phase 3.
+These tests cover the Neon Auth backend boundary, application-user synchronization, and meeting authorization implemented in Phases 3–5.
 
 ## Run the tests
 
@@ -18,6 +18,8 @@ The suite uses Node's built-in test runner through `tsx`. It does not require a 
 - `auth-middleware.test.ts` — stable `401` responses and protection from client-provided identity fields.
 - `auth-route.test.ts` — end-to-end HTTP checks for `GET /api/auth/me`.
 - `user-service.test.ts` — idempotent synchronization, UUID compatibility, profile validation, and username conflict handling.
+- `meeting-policy.test.ts` — pure V1 access-policy decisions for view, join, lifecycle, and leave operations.
+- `meeting-service.test.ts` — host derivation, privacy-safe detail access, idempotent joins, self-scoped leave, and invalid lifecycle state behavior.
 - `helpers.ts` — isolated EdDSA test-token and JWKS fixtures.
 
 Live valid/revoked-token checks still belong to the environment verification checklist and require a configured Neon Auth branch.

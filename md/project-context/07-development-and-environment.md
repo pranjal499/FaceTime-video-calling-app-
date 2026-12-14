@@ -76,3 +76,13 @@ The actual Neon URL and credentials are intentionally not recorded here.
 - `PATCH /api/user/me` accepts only validated `displayName`, `username`, and `avatarUrl` fields.
 - The Prisma repository uses an explicit public-user selection and does not expose authentication-provider fields.
 - `VITE_API_URL` is the browser-safe API base URL; `FRONTEND_URL` is the server-side CORS allowlist origin.
+
+## Phase 5 meeting authorization
+
+- V1 meeting access uses authenticated-link access.
+- `POST /api/meetings` derives `hostId` from the verified request identity.
+- `GET /api/meetings` returns only caller-owned or caller-participant meetings.
+- `GET /api/meetings/:meetingId` returns a privacy-safe `404` for unrelated users.
+- `POST /api/meetings/:meetingId/join` creates or reactivates a participant row only while a meeting is `SCHEDULED` or `LIVE`.
+- Start, end, and cancel are host-only lifecycle operations.
+- Leave updates only the authenticated caller's participant row; hosts must end or cancel instead.

@@ -1,30 +1,16 @@
-import {Router} from 'express';
-import { WrapAsync } from '../../util/script/WrapAsync.js';
+import { Router } from 'express';
+import { requireAuth } from '../auth/auth.middleware.js';
 import * as meetingController from './meeting.controller.js';
-import { get } from 'http';
 
+const meetingRouter: Router = Router();
 
-const meetRouter: Router = Router();
+meetingRouter.post('/', requireAuth, meetingController.createMeeting);
+meetingRouter.get('/', requireAuth, meetingController.listMeetings);
+meetingRouter.get('/:meetingId', requireAuth, meetingController.getMeeting);
+meetingRouter.post('/:meetingId/join', requireAuth, meetingController.joinMeeting);
+meetingRouter.post('/:meetingId/leave', requireAuth, meetingController.leaveMeeting);
+meetingRouter.post('/:meetingId/start', requireAuth, meetingController.startMeeting);
+meetingRouter.post('/:meetingId/end', requireAuth, meetingController.endMeeting);
+meetingRouter.post('/:meetingId/cancel', requireAuth, meetingController.cancelMeeting);
 
-meetRouter.route('/create')
-.post(WrapAsync(meetingController.createMeet));
-
-meetRouter.route('/:id')
-.get(WrapAsync(meetingController.getMeet));
-
-meetRouter.route('/:hostId')
-.get(WrapAsync(meetingController.getMeetByHostId));
-
-meetRouter.route('/')
-.get(WrapAsync(meetingController.listMeetings));
-
-meetRouter.route('/:id/start')
-.patch(WrapAsync(meetingController.startMeeting));
-
-meetRouter.route('/:id/end')
-.patch(WrapAsync(meetingController.endMeeting));
-
-meetRouter.route('/:id/cancel')
-.patch(WrapAsync(meetingController.cancelMeeting));
-
-export default meetRouter;
+export default meetingRouter;
