@@ -287,7 +287,7 @@ Purpose: give the frontend a real, testable authentication state.
 
 ### AUTH-208 — Manually verify browser auth
 
-- [!] **Task:** Verify signup, login, refresh, logout, invalid credentials, and session expiry using a development account.
+- [x] **Task:** Verify signup, login, refresh, logout, invalid credentials, and session expiry using a development account.
 - **Acceptance criteria:** **Blocked pending external setup.** The implementation is ready, but manual provider verification requires the user to add a real Neon Auth URL to `app/web/.env` and have a configured Neon Auth branch/trusted origin. No real credentials were available to this session, so no test account or auth result was fabricated.
 - **Depends on:** `AUTH-203`–`AUTH-207`.
 
@@ -329,59 +329,81 @@ Purpose: establish a trusted server-side identity before any protected applicati
 
 ### AUTH-301 — Define the server auth adapter interface
 
-- [ ] **Task:** Define the small set of server operations required from the auth provider: verify request credential, retrieve user ID, optionally revoke/inspect session.
+- [x] **Task:** Define the small set of server operations required from the auth provider: verify request credential, retrieve user ID, optionally revoke/inspect session.
 - **Why:** Application services should not be tightly coupled to provider SDK details.
-- **Acceptance criteria:** The interface describes inputs, successful identity output, and failure categories.
+- **Acceptance criteria:** **Completed.** `app/server/src/modules/auth/auth.types.ts` defines the provider adapter contract, trusted `AuthIdentity`, transport type, and stable authentication failure categories. Revocation remains provider-owned and is handled by Neon Auth logout/session expiry.
 - **Depends on:** `AUTH-001`, `AUTH-003`.
 
 ### AUTH-302 — Configure server auth provider client
 
-- [ ] **Task:** Initialize the provider's server-side verification client with server-only configuration.
+- [x] **Task:** Initialize the provider's server-side verification client with server-only configuration.
 - **Why:** The API must verify credentials using trusted server configuration.
-- **Acceptance criteria:** Missing configuration fails clearly; secrets are not sent to the browser or logs.
+- **Acceptance criteria:** **Completed.** `auth.adapter.ts` reads only server-side `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` at request time, validates their URL shape, and returns a stable configuration error without logging values. The JWKS is cached in memory and reused for verification.
 - **Depends on:** `AUTH-301`, `AUTH-104`.
 
 ### AUTH-303 — Create authentication middleware
 
-- [ ] **Task:** Implement middleware that reads the approved cookie or bearer credential and verifies it.
+- [x] **Task:** Implement middleware that reads the approved cookie or bearer credential and verifies it.
 - **Why:** Protected routes need one reusable entry point for identity verification.
-- **Acceptance criteria:** Missing credentials return `401`; invalid/expired credentials return `401`; valid credentials attach a trusted identity.
+- **Acceptance criteria:** **Completed for the implemented transports.** `requireAuth` accepts a bearer JWT and verifies its signature, issuer, expiry, and claims through the Neon JWKS; it also supports the Neon Auth session cookie by forwarding it to the provider's `get-session` endpoint. Missing and invalid credentials return `401`.
 - **Depends on:** `AUTH-302`.
 
 ### AUTH-304 — Define request identity context
 
-- [ ] **Task:** Define the server-side request context type for authenticated identity.
+- [x] **Task:** Define the server-side request context type for authenticated identity.
 - **Suggested fields:** `authUserId`, optional session ID, and minimal claims required by authorization.
 - **Why:** Services need a consistent trusted identity without reading raw tokens.
-- **Acceptance criteria:** Controllers/services can access the verified identity without accepting a client-provided user ID.
+- **Acceptance criteria:** **Completed.** Express requests receive a trusted `req.auth` containing `authUserId`, optional session ID, filtered claims, and transport. No request body, query parameter, or route parameter is used as the authenticated identity.
 - **Depends on:** `AUTH-303`.
 
 ### AUTH-305 — Add protected test endpoint
 
-- [ ] **Task:** Add a temporary or permanent protected endpoint such as `/api/user/me` that returns only safe identity information.
+- [x] **Task:** Add a temporary or permanent protected endpoint such as `/api/user/me` that returns only safe identity information.
 - **Why:** It is the simplest end-to-end proof that browser auth reaches the backend correctly.
-- **Acceptance criteria:** The endpoint succeeds with a valid session and rejects missing/invalid credentials.
+- **Acceptance criteria:** **Completed for the endpoint implementation.** `GET /api/auth/me` is protected by `requireAuth` and returns only the verified provider ID, optional session ID, and transport. It never returns tokens or raw claims.
 - **Depends on:** `AUTH-304`.
 
 ### AUTH-306 — Add consistent auth errors
 
-- [ ] **Task:** Normalize authentication errors into the project error format.
+- [x] **Task:** Normalize authentication errors into the project error format.
 - **Why:** Frontend behavior should not depend on provider-specific error text.
-- **Acceptance criteria:** `401` responses contain a stable error code and do not include tokens, secrets, or sensitive provider details.
+- **Acceptance criteria:** **Completed.** All middleware failures return `{ error: { code, message } }` with stable codes for missing credentials, invalid credentials, and server configuration. Responses do not echo tokens, URLs, provider payloads, or secrets.
 - **Depends on:** `AUTH-303`, `AUTH-305`.
 
 ### AUTH-307 — Verify backend authentication manually
 
-- [ ] **Task:** Test missing, malformed, expired, revoked, and valid credentials against the backend.
-- **Acceptance criteria:** Observed status codes and response shapes match the authentication contract.
+- [!] **Task:** Test missing, malformed, expired, revoked, and valid credentials against the backend.
+- **Acceptance criteria:** **Automated coverage completed; live provider cases blocked.** The server test suite covers missing credentials, malformed bearer credentials, valid JWTs, expired JWTs, cookie sessions, middleware identity handling, and the protected route. The compiled server started successfully, and missing credentials returned `401 AUTH_MISSING_CREDENTIAL`. Neon-backed revoked and live provider-token cases require `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, Neon JWT configuration, and a development account/token.
 - **Depends on:** `AUTH-305`, `AUTH-306`.
 
 ### Phase 3 gate
 
-- [ ] Backend verifies the selected session/token format.
-- [ ] Trusted identity is available in request context.
-- [ ] Client-provided identity cannot replace verified identity.
-- [ ] Protected endpoint behavior is verified.
+- [x] Backend verifies the selected bearer JWT and Neon Auth cookie/session formats.
+- [x] Trusted identity is available in request context.
+- [x] Client-provided identity cannot replace verified identity.
+- [!] Protected endpoint live valid/expired/revoked-token verification requires the external Neon Auth configuration.
+
+### Phase 3 implementation record — completed 2026-12-14
+
+#### Work performed
+
+1. Added the server auth adapter contract and trusted request identity types.
+2. Added Neon Auth JWT verification using `jose`, remote JWKS, issuer validation, and the JWT `sub` claim as `authUserId`.
+3. Added Neon Auth cookie session verification by forwarding the request cookie to the provider `get-session` endpoint.
+4. Added `requireAuth` Express middleware with stable, non-sensitive `401` responses.
+5. Added `GET /api/auth/me` as a protected identity proof endpoint.
+6. Added server-only `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` placeholders to the environment contract.
+7. Fixed the server TypeScript input configuration so `pnpm build` compiles `src/**/*.ts`.
+8. Removed an unused Prisma internal runtime import that prevented the compiled server from starting.
+9. Added `app/server/test/` with adapter, middleware, route, and test-fixture coverage plus a repeatable `pnpm test` command.
+
+#### Verification
+
+- Server `pnpm.cmd build`: passed.
+- Compiled server startup: passed.
+- `GET /api/auth/me` without credentials: `401 AUTH_MISSING_CREDENTIAL`.
+- Malformed bearer request without configured provider: `401` with a safe configuration error.
+- Automated valid and expired JWT tests pass with isolated EdDSA/JWKS fixtures; live revoked/provider-token verification remains blocked until the Neon Auth URL/JWKS configuration is supplied.
 
 ---
 

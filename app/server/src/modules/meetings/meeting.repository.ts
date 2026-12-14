@@ -1,6 +1,5 @@
 import client from '../../infrastructure/database/prisma.js';
 import { MeetingStatus } from '../../generated/prisma/enums.js';
-import {MeetingPayload} from './meeting.types.ts'
 
 export class MeetingRepository {
 

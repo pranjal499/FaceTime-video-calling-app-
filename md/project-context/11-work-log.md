@@ -109,3 +109,49 @@ Complete the Phase 2 browser authentication and session tasks using Neon Auth, a
 - `pnpm.cmd lint` in `app/web`: passed.
 - No credentials were printed, logged, or added to source control.
 - Live browser verification is pending the user-provided Neon Auth URL and Neon trusted-origin configuration. `AUTH-208` remains blocked until that setup exists.
+
+## 2026-12-13 — Completed authentication Phase 3 implementation
+
+### Request
+
+Complete all possible Phase 3 backend session/token verification tasks using Neon Auth.
+
+### Work performed
+
+1. Added `app/server/src/modules/auth/auth.types.ts` for the provider adapter contract, trusted identity context, and stable failure codes.
+2. Added `auth.adapter.ts` with Neon Auth bearer JWT verification through remote JWKS and optional Neon Auth cookie session introspection.
+3. Added `auth.middleware.ts` with safe `401` response normalization.
+4. Added the protected `GET /api/auth/me` endpoint and mounted it from the Express application.
+5. Added server-only `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` placeholders to `.env` and `.env.example`.
+6. Added the direct `jose` dependency for JWT verification.
+7. Corrected the server TypeScript include configuration and removed an unused Prisma internal runtime import discovered during startup verification.
+8. Updated the Phase 3 task statuses and recorded the live-provider verification blocker.
+
+### Verification
+
+- Server `pnpm.cmd build`: passed.
+- Compiled server startup: passed.
+- Missing-credential request to `/api/auth/me`: returned `401 AUTH_MISSING_CREDENTIAL`.
+- Live valid, malformed, expired, and revoked Neon token tests require the user-provided Neon Auth configuration and remain recorded as the final Phase 3 blocker.
+
+## 2026-12-14 — Added server backend test suite
+
+### Request
+
+Create a dedicated server test folder with tests for the Phase 3 backend authentication implementation.
+
+### Work performed
+
+1. Added `app/server/test/` and a test-suite README.
+2. Added auth adapter tests for missing credentials, valid JWTs, expired JWTs, and cookie sessions.
+3. Added middleware tests for stable authentication errors and protection against forged request-body identity.
+4. Added HTTP route tests for `GET /api/auth/me`.
+5. Added isolated EdDSA/JWKS fixtures so automated tests do not require real Neon credentials or database changes.
+6. Added the `pnpm test` server script using Node's built-in test runner through `tsx`.
+7. Fixed the app/server split so tests can import the Express app without starting a listening socket.
+
+### Verification
+
+- `pnpm.cmd test`: 8 tests passed.
+- `pnpm.cmd build`: passed.
+- No real auth URL, token, password, or database credential was used by the test suite.

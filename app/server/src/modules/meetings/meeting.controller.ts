@@ -1,10 +1,9 @@
 import type { Request, Response } from 'express';
-import { MeetingRepository } from './meeting.repository.ts';
-import { createMeetingSchema, getMeetingSchema, listMeetingsQuerySchema } from './meeting.schema.ts'
+import { MeetingRepository } from './meeting.repository.js';
+import { createMeetingSchema, getMeetingSchema, listMeetingsQuerySchema } from './meeting.schema.js'
 import 'dotenv/config';
 import { parse } from 'dotenv';
-import MeetingService from './meeting.service.ts';
-import { Param } from '@prisma/client/runtime/client';
+import MeetingService from './meeting.service.js';
 
 const meetRepository = new MeetingRepository;
 const meetServices = new MeetingService((meetRepository));
@@ -28,8 +27,8 @@ export const createMeet = async (req: Request, res: Response) => {
 
     const meeting = meetRepository.create({
         hostId,
-        title,
-        scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined
+        ...(title !== undefined && { title }),
+        ...(scheduledAt !== undefined && { scheduledAt: new Date(scheduledAt) }),
     });
 
 
@@ -90,7 +89,11 @@ export const listMeetings = async (req: Request, res: Response) => {
             });
     }
 
-    const result = await meetServices.listMeetings(parsed.data);
+    const result = await meetServices.listMeetings({
+        page: parsed.data.page,
+        limit: parsed.data.limit,
+        ...(parsed.data.status !== undefined && { status: parsed.data.status }),
+    });
     return res.status(200)
         .json({
             data: result

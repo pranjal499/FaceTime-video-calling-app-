@@ -56,3 +56,15 @@ On 2026-12-12, against the configured Neon development endpoint:
 - No application migration references the Neon Managed Better Auth `neon_auth` schema.
 
 The actual Neon URL and credentials are intentionally not recorded here.
+
+## Phase 3 backend authentication verification
+
+- `NEON_AUTH_BASE_URL` is the server-only Neon Managed Better Auth base URL used for cookie session introspection and JWT issuer validation.
+- `NEON_AUTH_JWKS_URL` is the server-only Neon Managed Better Auth JWKS URL used to verify bearer JWT signatures.
+- `GET /api/auth/me` is protected by the shared `requireAuth` middleware.
+- Bearer credentials are verified locally against the configured Neon Auth JWKS with `jose`.
+- Cookie credentials are verified by forwarding the cookie to Neon Auth's `get-session` endpoint.
+- The trusted identity is attached to `req.auth`; client-provided user IDs are not accepted as identity.
+- Missing or invalid credentials return `401` with a stable `{ error: { code, message } }` response and no sensitive provider details.
+- The frontend must never receive either server verification variable; it only uses the public `VITE_NEON_AUTH_URL`.
+- Live valid/expired/revoked token verification requires the Neon Auth base URL, JWKS URL, JWT configuration, and a development account.
