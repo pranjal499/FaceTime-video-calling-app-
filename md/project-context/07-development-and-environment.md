@@ -68,3 +68,11 @@ The actual Neon URL and credentials are intentionally not recorded here.
 - Missing or invalid credentials return `401` with a stable `{ error: { code, message } }` response and no sensitive provider details.
 - The frontend must never receive either server verification variable; it only uses the public `VITE_NEON_AUTH_URL`.
 - Live valid/expired/revoked token verification requires the Neon Auth base URL, JWKS URL, JWT configuration, and a development account.
+
+## Phase 4 application-user synchronization
+
+- `POST /api/user/sync` creates or updates the Prisma `users` row keyed only by the verified Neon Auth `sub` value.
+- `GET /api/user/me` returns the current application profile and never accepts a user ID from the client.
+- `PATCH /api/user/me` accepts only validated `displayName`, `username`, and `avatarUrl` fields.
+- The Prisma repository uses an explicit public-user selection and does not expose authentication-provider fields.
+- `VITE_API_URL` is the browser-safe API base URL; `FRONTEND_URL` is the server-side CORS allowlist origin.

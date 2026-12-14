@@ -1,16 +1,11 @@
-import {Router} from 'express';
-import { WrapAsync } from '../../util/script/WrapAsync.js';
+import { Router } from 'express';
+import { requireAuth } from '../auth/auth.middleware.js';
 import * as userController from './user.controller.js';
 
 const userRouter: Router = Router();
 
-userRouter.route('/create')
-.post(WrapAsync(userController.createUser));
-
-userRouter.route('/:id')
-.post(WrapAsync(userController.getUser));
-
-userRouter.route('/:id/edit')
-.post(WrapAsync(userController.editUser))
+userRouter.post('/sync', requireAuth, userController.syncCurrentUser);
+userRouter.get('/me', requireAuth, userController.getCurrentUser);
+userRouter.patch('/me', requireAuth, userController.updateCurrentUser);
 
 export default userRouter;

@@ -26,6 +26,31 @@ test('GET /api/auth/me rejects unauthenticated callers', async () => {
     }
 });
 
+test('POST /api/user/sync rejects unauthenticated callers before database access', async () => {
+    clearAuthEnvironment();
+    const { default: app } = await import('../src/app.js');
+    const server = createServer(app);
+
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+
+    try {
+        const response = await fetch(`http://127.0.0.1:${address.port}/api/user/sync`, {
+            method: 'POST',
+        });
+        assert.equal(response.status, 401);
+        assert.deepEqual(await response.json(), {
+            error: {
+                code: 'AUTH_MISSING_CREDENTIAL',
+                message: 'Authentication is required for this resource.',
+            },
+        });
+    } finally {
+        await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+});
+
 test('GET /api/auth/me rejects malformed bearer credentials without leaking details', async () => {
     process.env.NEON_AUTH_BASE_URL = 'https://auth.example.test/auth';
     process.env.NEON_AUTH_JWKS_URL = 'https://auth.example.test/auth/jwks';

@@ -413,56 +413,81 @@ Purpose: connect the auth provider identity to the existing Prisma `User` model 
 
 ### AUTH-401 — Confirm User ID database compatibility
 
-- [ ] **Task:** Verify that the provider ID can be stored in the current `User.id` field.
-- **Acceptance criteria:** The provider ID and Prisma/database type are compatible, or a separate approved schema task exists.
+- [x] **Task:** Verify that the provider ID can be stored in the current `User.id` field.
+- **Acceptance criteria:** **Completed.** Neon Auth documents UUID-shaped user IDs and the JWT `sub` is used as the identity. The Prisma `User.id` field is `String @db.Uuid`; the Phase 4 service validates the trusted ID as a UUID before any database operation. No schema change was required.
 - **Depends on:** `AUTH-004`, `AUTH-107`.
 
 ### AUTH-402 — Implement authenticated user upsert
 
-- [ ] **Task:** Add a service/repository operation that creates or updates an application `User` from the verified identity.
+- [x] **Task:** Add a service/repository operation that creates or updates an application `User` from the verified identity.
 - **Why:** Auth users need application profile and relationship records.
-- **Acceptance criteria:** The upsert uses only the server-verified provider ID and is safe to run repeatedly.
+- **Acceptance criteria:** **Completed.** `UserService.syncCurrentUser` accepts only `req.auth.authUserId`, validates UUID compatibility, and calls a Prisma `User.upsert` keyed by `id`. The repository selects only public application profile fields.
 - **Depends on:** `AUTH-304`, `AUTH-401`.
 
 ### AUTH-403 — Implement `/api/user/sync`
 
-- [ ] **Task:** Add an authenticated endpoint that synchronizes the current application user.
+- [x] **Task:** Add an authenticated endpoint that synchronizes the current application user.
 - **Why:** The frontend needs an explicit application-user initialization step.
-- **Acceptance criteria:** The endpoint cannot sync an arbitrary user ID and returns the current application user.
+- **Acceptance criteria:** **Completed.** `POST /api/user/sync` is protected by `requireAuth`, ignores request-supplied identity, upserts only the verified caller, and returns the public application user projection.
 - **Depends on:** `AUTH-402`.
 
 ### AUTH-404 — Implement `/api/user/me`
 
-- [ ] **Task:** Return the application profile for the verified caller.
-- **Acceptance criteria:** The response is scoped to the authenticated caller and excludes password/auth-provider secrets.
+- [x] **Task:** Return the application profile for the verified caller.
+- **Acceptance criteria:** **Completed.** `GET /api/user/me` is protected and looks up only `req.auth.authUserId`. Its explicit Prisma selection excludes credentials and provider-managed data.
 - **Depends on:** `AUTH-402`.
 
 ### AUTH-405 — Implement safe profile updates
 
-- [ ] **Task:** Add profile update validation for fields such as display name, username, and avatar URL.
+- [x] **Task:** Add profile update validation for fields such as display name, username, and avatar URL.
 - **Why:** Profile data belongs to the application, not the auth provider.
-- **Acceptance criteria:** A user can update only their own profile; fields are validated with Zod; unique username conflicts are handled safely.
+- **Acceptance criteria:** **Completed.** `PATCH /api/user/me` validates `displayName`, `username`, and `avatarUrl` with a strict Zod schema, scopes updates to the verified caller, and maps Prisma unique conflicts to `USERNAME_TAKEN` without exposing database errors.
 - **Depends on:** `AUTH-404`.
 
 ### AUTH-406 — Connect frontend session to application user
 
-- [ ] **Task:** Load `/api/user/me` after session restoration and expose application-user state to the UI.
-- **Acceptance criteria:** The dashboard uses server-returned application data rather than trusting only client auth metadata.
+- [x] **Task:** Load `/api/user/sync` after session restoration and expose application-user state to the UI.
+- **Acceptance criteria:** **Completed for the current frontend.** `AuthProvider` synchronizes the restored Neon session through `POST /api/user/sync`, sends the short-lived session token when available, includes credentials for cookie transport, and exposes `applicationUser`, loading, and error state through `useAuth`.
 - **Depends on:** `AUTH-403`, `AUTH-404`, `AUTH-206`.
 
 ### AUTH-407 — Verify identity synchronization
 
-- [ ] **Task:** Test first login, repeated login, profile update, logout/login again, and duplicate sync requests.
-- **Acceptance criteria:** Each provider identity maps to one application row and no auth secret is stored in `users`.
+- [!] **Task:** Test first login, repeated login, profile update, logout/login again, and duplicate sync requests.
+- **Acceptance criteria:** **Automated implementation coverage completed; live provider/database verification blocked.** Tests cover idempotent sync, UUID rejection, profile validation, username conflicts, protected sync access, and auth-state cleanup. Live first-login/re-login/profile/database-row verification requires the configured Neon Auth URL, trusted origin, JWT/JWKS setup, and a development account.
 - **Depends on:** `AUTH-403`–`AUTH-406`.
 
 ### Phase 4 gate
 
-- [ ] Auth identity maps to one application user.
-- [ ] `/api/user/me` is protected.
-- [ ] Profile updates are self-only.
-- [ ] Duplicate synchronization is safe.
-- [ ] Auth credentials are not duplicated in application tables.
+- [x] Auth identity maps to one application user through an idempotent provider-ID upsert.
+- [x] `/api/user/me` is protected.
+- [x] Profile updates are self-only.
+- [x] Duplicate synchronization is safe.
+- [x] Auth credentials are not duplicated in application tables.
+- [!] Live Neon/database identity synchronization remains to be verified after external auth configuration.
+
+### Phase 4 implementation record — completed 2026-12-14
+
+#### Work performed
+
+1. Confirmed the Neon provider UUID identity is compatible with Prisma `User.id @db.Uuid` and added server-side UUID validation.
+2. Added the public application-user projection and Prisma repository with explicit field selection.
+3. Added idempotent authenticated user synchronization through `POST /api/user/sync`.
+4. Added protected `GET /api/user/me`.
+5. Added protected `PATCH /api/user/me` with strict Zod validation for display name, username, and avatar URL.
+6. Added safe username conflict handling and stable profile error responses.
+7. Connected the frontend `AuthProvider` to application-user synchronization after Neon session restoration.
+8. Added API URL configuration and credential-aware browser requests.
+9. Added restricted-origin CORS handling for the web-to-server API boundary.
+10. Added unit and HTTP tests for identity synchronization and profile safety.
+
+#### Verification
+
+- Server `pnpm.cmd test`: 13 tests passed.
+- Server `pnpm.cmd build`: passed.
+- Web `pnpm.cmd build`: passed.
+- Web `pnpm.cmd lint`: passed.
+- No password, token, or Neon Auth credential is stored in the application `users` table or returned by user endpoints.
+- Live Neon-backed first-login/re-login verification remains blocked until the external Neon Auth configuration is supplied.
 
 ---
 

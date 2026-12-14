@@ -8,11 +8,30 @@ dotenv.config();
 
 const app: Application = express();
 
+app.use((req, res, next) => {
+    const allowedOrigin = process.env.FRONTEND_URL?.trim();
+    const requestOrigin = req.headers.origin;
+
+    if (allowedOrigin && requestOrigin === allowedOrigin) {
+        res.header('Access-Control-Allow-Origin', allowedOrigin);
+        res.header('Access-Control-Allow-Credentials', 'true');
+        res.header('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    }
+
+    if (req.method === 'OPTIONS') {
+        res.sendStatus(204);
+        return;
+    }
+
+    next();
+});
+
 app.use(express.json());
 app.use(express.urlencoded({extended: true}))
 
-app.use('/user', userRouter);
 app.use('/meeting', meetingRouter);
 app.use('/api/auth', authRouter);
+app.use('/api/user', userRouter);
 
 export default app;

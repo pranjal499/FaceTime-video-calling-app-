@@ -155,3 +155,27 @@ Create a dedicated server test folder with tests for the Phase 3 backend authent
 - `pnpm.cmd test`: 8 tests passed.
 - `pnpm.cmd build`: passed.
 - No real auth URL, token, password, or database credential was used by the test suite.
+## 2026-12-14 — Completed authentication Phase 4 implementation
+
+### Request
+
+Complete the application-user synchronization and profile-management phase.
+
+### Work performed
+
+1. Confirmed Neon Auth provider IDs are UUID-compatible with Prisma `User.id` and enforced that boundary in the service.
+2. Added the application-user repository, service, public projection, and stable service errors.
+3. Added protected `POST /api/user/sync`, `GET /api/user/me`, and `PATCH /api/user/me` endpoints.
+4. Added strict Zod validation for profile updates and safe unique-username conflict handling.
+5. Connected the frontend auth provider to synchronize the application user after session restoration, including bearer-token and credentialed-cookie transport.
+6. Added browser API URL configuration and server CORS allowlisting.
+7. Added tests for idempotent synchronization, UUID compatibility, profile validation, conflict handling, and protected user routes.
+8. Updated Phase 4 documentation and task statuses.
+
+### Verification
+
+- Server tests: 13 passed.
+- Server build: passed.
+- Web build: passed.
+- Web lint: passed.
+- Live Neon Auth/database verification is pending the configured Neon Auth environment and development account.
