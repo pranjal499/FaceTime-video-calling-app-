@@ -145,3 +145,20 @@ test('ended meetings cannot be joined', async () => {
         (error: MeetingServiceError) => error.code === 'MEETING_NOT_JOINABLE' && error.statusCode === 409,
     );
 });
+
+test('meeting joins enforce the configured active participant limit', async () => {
+    const previousLimit = process.env.MAX_MEETING_PARTICIPANTS;
+    process.env.MAX_MEETING_PARTICIPANTS = '2';
+    try {
+        const { repository } = createRepository();
+        const service = new MeetingService(repository);
+
+        await assert.rejects(
+            service.joinMeeting(unrelatedId, meetingId),
+            (error: MeetingServiceError) => error.code === 'MEETING_NOT_JOINABLE' && error.message.includes('participant limit'),
+        );
+    } finally {
+        if (previousLimit === undefined) delete process.env.MAX_MEETING_PARTICIPANTS;
+        else process.env.MAX_MEETING_PARTICIPANTS = previousLimit;
+    }
+});

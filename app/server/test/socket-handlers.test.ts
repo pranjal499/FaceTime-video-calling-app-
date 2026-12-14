@@ -4,8 +4,10 @@ import { RoomManager } from '../src/managers/RoomManager.js';
 import { MeetingServiceError } from '../src/modules/meetings/meeting.service.js';
 import { registerSocketHandlers } from '../src/realtime/socket.handlers.js';
 import type { RealtimeSocket } from '../src/realtime/socket.types.js';
+import { MediaResourceManager } from '../src/realtime/media.resources.js';
 
 const meetingId = '00000000-0000-4000-8000-000000000010';
+const otherMeetingId = '00000000-0000-4000-8000-000000000011';
 
 class FakeSocket implements RealtimeSocket {
     id = 'socket-1';
@@ -73,4 +75,26 @@ test('logout and disconnect remove temporary membership and persist leave best-e
     assert.equal(socket.disconnected, true);
     assert.equal(rooms.hasMember(meetingId, socket.id), false);
     assert.deepEqual(fakeService.leaves, [`user-1:${meetingId}`]);
+});
+
+test('media events require membership, same-room resources, and correct transport direction', async () => {
+    const socket = new FakeSocket();
+    const rooms = new RoomManager();
+    const media = new MediaResourceManager();
+    registerSocketHandlers(socket, rooms, service(), media);
+    const acks: unknown[] = [];
+
+    await socket.trigger('media:create-transport', { meetingId, direction: 'send' }, (response: unknown) => acks.push(response));
+    assert.deepEqual(acks[0], { ok: false, error: { code: 'ROOM_MEMBERSHIP_REQUIRED', message: 'Join the meeting before creating media resources.' } });
+
+    await socket.trigger('meeting:join', { meetingId });
+    await socket.trigger('media:create-transport', { meetingId, direction: 'receive' }, (response: any) => acks.push(response));
+    const receiveTransportId = (acks[1] as any).data.transportId;
+    await socket.trigger('media:produce', { meetingId, transportId: receiveTransportId, kind: 'audio' }, (response: unknown) => acks.push(response));
+    assert.deepEqual(acks[2], { ok: false, error: { code: 'MEDIA_AUTHORIZATION_REQUIRED', message: 'An authorized send transport is required.' } });
+
+    const sendTransport = media.createTransport({ id: 'send-test', meetingId, socketId: socket.id, authUserId: socket.data.authUserId, direction: 'send' });
+    const producer = media.createProducer({ id: 'producer-test', transportId: sendTransport.id, meetingId, socketId: socket.id, authUserId: socket.data.authUserId, kind: 'video' });
+    await socket.trigger('media:consume', { meetingId: otherMeetingId, transportId: receiveTransportId, producerId: producer.id }, (response: unknown) => acks.push(response));
+    assert.deepEqual(acks[3], { ok: false, error: { code: 'MEDIA_AUTHORIZATION_REQUIRED', message: 'Authorized room membership and same-room media resources are required.' } });
 });

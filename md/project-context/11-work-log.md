@@ -226,3 +226,25 @@ Implement Socket.IO authentication and authorization for meeting rooms, includin
 - Server TypeScript check: passed.
 - Automated forged-identity, invalid-payload, unauthorized-join, logout, and disconnect coverage: passed.
 - Live two-browser verification remains pending configured Neon Auth credentials and a development account.
+
+## 2026-12-14 - Completed authentication Phase 7 implementation
+
+### Request
+
+Implement media authorization and resource cleanup for the WebRTC/mediasoup boundary, with tests.
+
+### Work performed
+
+1. Defined participant-based publish/consume permissions and added the server-side participant cap.
+2. Added `MAX_MEETING_PARTICIPANTS` configuration with a default of 8.
+3. Enforced the cap before durable meeting joins while preserving idempotent re-joins.
+4. Added meeting-scoped transport, producer, and consumer resource tracking.
+5. Added membership, ownership, direction, and same-room checks for media events.
+6. Added transitive resource cleanup on leave, logout, and disconnect.
+7. Added tests for participant limits, unauthorized media access, room mismatch, transport direction, and cleanup.
+
+### Verification
+
+- Server TypeScript check: passed.
+- Server tests: 34 passed.
+- Native browser/WebRTC and mediasoup-worker verification remains pending because the project currently has no native media adapter or configured media worker.

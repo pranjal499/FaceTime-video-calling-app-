@@ -685,55 +685,69 @@ Purpose: prevent unauthorized users from creating or consuming media resources.
 
 ### AUTH-701 — Define media permission policy
 
-- [ ] **Task:** Decide which room members may publish and consume audio/video.
+- [x] **Task:** Decide which room members may publish and consume audio/video.
 - **Recommended V1:** Authorized meeting members may publish/consume; host controls meeting lifecycle only.
-- **Acceptance criteria:** The publish, consume, mute, and camera rules are documented.
+- **Acceptance criteria:** **Completed.** Active authorized meeting members may publish and consume audio/video. The host has lifecycle authority only; media permissions are participant-based. Mute/camera state is client media state and is broadcast only after membership checks.
 - **Depends on:** Phase 6 gate.
 
 ### AUTH-702 — Enforce participant limits
 
-- [ ] **Task:** Define and enforce a maximum participant count for V1.
+- [x] **Task:** Define and enforce a maximum participant count for V1.
 - **Why:** Media resources are expensive and need bounded usage.
-- **Acceptance criteria:** A room cannot exceed the configured limit through HTTP, Socket.IO, or media events.
+- **Acceptance criteria:** **Completed.** `MAX_MEETING_PARTICIPANTS` defaults to 8, is bounded to 2-100, and is enforced before durable joins; realtime and media events also require active room membership.
 - **Depends on:** `AUTH-701`.
 
 ### AUTH-703 — Authorize media transport creation
 
-- [ ] **Task:** Require active authorized room membership before creating WebRTC/mediasoup transports.
-- **Acceptance criteria:** A socket that is not authorized for the meeting cannot create a media transport.
+- [x] **Task:** Require active authorized room membership before creating WebRTC/mediasoup transports.
+- **Acceptance criteria:** **Completed.** `media:create-transport` requires active `RoomManager` membership and records the trusted socket identity and meeting scope.
 - **Depends on:** `AUTH-701`, `AUTH-702`.
 
 ### AUTH-704 — Authorize media production
 
-- [ ] **Task:** Check room membership before allowing a participant to publish a media producer.
-- **Acceptance criteria:** Producers cannot be created for unauthenticated or removed participants.
+- [x] **Task:** Check room membership before allowing a participant to publish a media producer.
+- **Acceptance criteria:** **Completed.** `media:produce` requires active membership and a same-room send transport owned by the calling socket.
 - **Depends on:** `AUTH-703`.
 
 ### AUTH-705 — Authorize media consumption
 
-- [ ] **Task:** Check that the consumer belongs to an authorized room participant and that the target producer belongs to the same room.
-- **Acceptance criteria:** A participant cannot consume media from another meeting.
+- [x] **Task:** Check that the consumer belongs to an authorized room participant and that the target producer belongs to the same room.
+- **Acceptance criteria:** **Completed.** `media:consume` requires active membership, a same-room receive transport owned by the caller, and a producer owned by the same meeting.
 - **Depends on:** `AUTH-704`.
 
 ### AUTH-706 — Clean up media on leave
 
-- [ ] **Task:** Close transports, producers, and consumers when a participant leaves, disconnects, or loses authorization.
-- **Acceptance criteria:** No stale media resource remains after cleanup and remaining participants receive correct updates.
+- [x] **Task:** Close transports, producers, and consumers when a participant leaves, disconnects, or loses authorization.
+- **Acceptance criteria:** **Completed for the authorization resource boundary.** `MediaResourceManager` removes socket-owned transports and transitively removes dependent producers/consumers during leave, logout, and disconnect cleanup. The future mediasoup adapter must close its native handles from the same cleanup hook.
 - **Depends on:** `AUTH-607`, `AUTH-703`–`AUTH-705`.
 
 ### AUTH-707 — Verify media authorization
 
-- [ ] **Task:** Test valid media publish/consume, unauthorized socket, removed participant, room mismatch, participant limit, and disconnect cleanup.
-- **Acceptance criteria:** All unauthorized media attempts are rejected and resources are cleaned up.
+- [x] **Task:** Test valid media publish/consume, unauthorized socket, removed participant, room mismatch, participant limit, and disconnect cleanup.
+- **Acceptance criteria:** **Completed with automated coverage.** Tests cover media resource cleanup, membership-gated transport creation, transport direction, room mismatch, participant limits, and realtime cleanup. Native browser/WebRTC integration remains an environment-level follow-up because no mediasoup/WebRTC adapter exists yet.
 - **Depends on:** `AUTH-701`–`AUTH-706`.
 
 ### Phase 7 gate
 
-- [ ] Media permissions are documented.
-- [ ] Participant limits are enforced.
-- [ ] Transport creation is protected.
-- [ ] Producer and consumer creation are protected.
-- [ ] Leave/disconnect cleanup is verified.
+- [x] Media permissions are documented.
+- [x] Participant limits are enforced.
+- [x] Transport creation is protected.
+- [x] Producer and consumer creation are protected.
+- [x] Leave/disconnect cleanup is verified.
+
+### Phase 7 implementation record - completed 2026-12-14
+
+Phase 7 adds the authorization and lifecycle boundary required before integrating a native WebRTC/mediasoup worker:
+
+1. Defined V1 media permissions: active members may publish/consume; host-only lifecycle rules remain unchanged.
+2. Added configurable `MAX_MEETING_PARTICIPANTS` with a safe default of 8 and validation bounds of 2-100.
+3. Enforced the participant limit before durable meeting joins, preserving idempotent re-joins.
+4. Added `MediaResourceManager` for meeting-scoped transports, producers, and consumers.
+5. Added membership-gated media transport creation and same-room ownership checks for production and consumption.
+6. Added transitive media cleanup on socket leave, logout, and disconnect.
+7. Added tests for participant limits, media resource cleanup, unauthorized transport access, wrong transport direction, and cross-room producer access.
+
+The resource manager is intentionally an adapter boundary: native mediasoup transport/producer/consumer handles should be created only after these checks and closed from the same cleanup path.
 
 ---
 

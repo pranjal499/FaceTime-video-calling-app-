@@ -95,3 +95,10 @@ The actual Neon URL and credentials are intentionally not recorded here.
 - Realtime meeting events accept meeting IDs and signaling data, never client-supplied user IDs. `meeting:join` calls the database-backed `MeetingService` before room membership is created.
 - `RoomManager` is temporary process-local presence state. It is not a replacement for durable participant authorization.
 - `meeting:leave`, `auth:logout`, and `disconnect` remove temporary state and attempt the durable participant leave operation. Cleanup is best-effort and idempotent.
+
+## Phase 7 media authorization
+
+- V1 media permission is participant-based: an active meeting member may publish and consume audio/video; the host retains meeting lifecycle authority but receives no implicit media privilege beyond membership.
+- `MAX_MEETING_PARTICIPANTS` is a server-only limit with a default of 8 and valid range 2-100. It is enforced before durable joins, while realtime media events additionally require active socket membership.
+- `media:create-transport` requires membership and stores the trusted socket/user/meeting scope. `media:produce` requires a same-room send transport owned by that socket. `media:consume` requires a same-room receive transport and a producer from the same meeting.
+- `MediaResourceManager` is the authorization/lifecycle seam for the future mediasoup integration. It tracks resource ownership and transitively removes dependent resources on leave, logout, or disconnect.

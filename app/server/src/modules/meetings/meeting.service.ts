@@ -8,6 +8,7 @@ import {
     canStartMeeting,
     canViewMeeting,
 } from './meeting.policy.js';
+import { getMaxMeetingParticipants } from './meeting.limits.js';
 
 export class MeetingServiceError extends Error {
     readonly code: 'MEETING_NOT_FOUND' | 'MEETING_FORBIDDEN' | 'MEETING_NOT_JOINABLE' | 'INVALID_MEETING_STATE';
@@ -84,6 +85,17 @@ export class MeetingService {
         }
 
         const role = meeting.hostId === userId ? 'HOST' : 'PARTICIPANT';
+        const alreadyActive = meeting.participants.some((participant) => (
+            participant.userId === userId && participant.leftAt === null
+        ));
+
+        if (!alreadyActive) {
+            const activeParticipantCount = meeting.participants.filter((participant) => participant.leftAt === null).length;
+            if (activeParticipantCount >= getMaxMeetingParticipants()) {
+                throw new MeetingServiceError('MEETING_NOT_JOINABLE', 'This meeting has reached its participant limit.', 409);
+            }
+        }
+
         await this.repository.join(meetingId, userId, role);
         return this.repository.findById(meetingId);
     }

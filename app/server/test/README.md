@@ -25,3 +25,5 @@ The suite uses Node's built-in test runner through `tsx`. It does not require a 
 Live valid/revoked-token checks still belong to the environment verification checklist and require a configured Neon Auth branch.
 
 Phase 6 realtime tests also cover `RoomManager`, Socket.IO handshake verification, server-derived identity, strict event payloads, authorization failures, logout, and disconnect cleanup.
+
+Phase 7 media tests cover participant limits, media resource ownership, membership-gated transport creation, transport direction, same-room producer/consumer checks, and transitive disconnect cleanup.
