@@ -1,12 +1,13 @@
-import Home from "./landings/home/Home";
+import { RouterProvider } from 'react-router-dom';
+import { AuthProvider } from './auth/AuthProvider';
+import { router } from './router';
 
 function App() {
-
   return (
-    <>
-      <Home />
-    </>
-  )
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  );
 }
 
 export default App

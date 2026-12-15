@@ -85,3 +85,187 @@ Complete every task in Phase 1 of `md/tasks/authentication-and-authorization.md`
 ### Next log entry guidance
 
 For each future feature or maintenance session, add the date, request, files changed, decisions, verification performed, and any follow-up risks. Keep this log factual and concise.
+
+## 2026-12-13 — Completed authentication Phase 2 implementation
+
+### Request
+
+Complete the Phase 2 browser authentication and session tasks using Neon Auth, and use environment variables for any external URL or key.
+
+### Work performed
+
+1. Added the official `@neon/auth` client package to `app/web`.
+2. Created a frontend auth configuration boundary in `app/web/src/auth/auth-client.ts`.
+3. Created a shared `AuthProvider` and auth context for session restoration, loading state, authenticated state, and logout.
+4. Connected the existing custom login and signup forms to Neon Auth email/password operations with loading and safe error states.
+5. Added password confirmation validation to signup.
+6. Added conditional logout behavior to the navbar.
+7. Replaced the frontend Supabase environment variables with the public `VITE_NEON_AUTH_URL` contract and added `app/web/.env.example`.
+8. Updated the Phase 2 task statuses and recorded the external verification blocker.
+
+### Verification
+
+- `pnpm.cmd build` in `app/web`: passed.
+- `pnpm.cmd lint` in `app/web`: passed.
+- No credentials were printed, logged, or added to source control.
+- Live browser verification is pending the user-provided Neon Auth URL and Neon trusted-origin configuration. `AUTH-208` remains blocked until that setup exists.
+
+## 2026-12-13 — Completed authentication Phase 3 implementation
+
+### Request
+
+Complete all possible Phase 3 backend session/token verification tasks using Neon Auth.
+
+### Work performed
+
+1. Added `app/server/src/modules/auth/auth.types.ts` for the provider adapter contract, trusted identity context, and stable failure codes.
+2. Added `auth.adapter.ts` with Neon Auth bearer JWT verification through remote JWKS and optional Neon Auth cookie session introspection.
+3. Added `auth.middleware.ts` with safe `401` response normalization.
+4. Added the protected `GET /api/auth/me` endpoint and mounted it from the Express application.
+5. Added server-only `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` placeholders to `.env` and `.env.example`.
+6. Added the direct `jose` dependency for JWT verification.
+7. Corrected the server TypeScript include configuration and removed an unused Prisma internal runtime import discovered during startup verification.
+8. Updated the Phase 3 task statuses and recorded the live-provider verification blocker.
+
+### Verification
+
+- Server `pnpm.cmd build`: passed.
+- Compiled server startup: passed.
+- Missing-credential request to `/api/auth/me`: returned `401 AUTH_MISSING_CREDENTIAL`.
+- Live valid, malformed, expired, and revoked Neon token tests require the user-provided Neon Auth configuration and remain recorded as the final Phase 3 blocker.
+
+## 2026-12-14 — Added server backend test suite
+
+### Request
+
+Create a dedicated server test folder with tests for the Phase 3 backend authentication implementation.
+
+### Work performed
+
+1. Added `app/server/test/` and a test-suite README.
+2. Added auth adapter tests for missing credentials, valid JWTs, expired JWTs, and cookie sessions.
+3. Added middleware tests for stable authentication errors and protection against forged request-body identity.
+4. Added HTTP route tests for `GET /api/auth/me`.
+5. Added isolated EdDSA/JWKS fixtures so automated tests do not require real Neon credentials or database changes.
+6. Added the `pnpm test` server script using Node's built-in test runner through `tsx`.
+7. Fixed the app/server split so tests can import the Express app without starting a listening socket.
+
+### Verification
+
+- `pnpm.cmd test`: 8 tests passed.
+- `pnpm.cmd build`: passed.
+- No real auth URL, token, password, or database credential was used by the test suite.
+## 2026-12-14 — Completed authentication Phase 4 implementation
+
+### Request
+
+Complete the application-user synchronization and profile-management phase.
+
+### Work performed
+
+1. Confirmed Neon Auth provider IDs are UUID-compatible with Prisma `User.id` and enforced that boundary in the service.
+2. Added the application-user repository, service, public projection, and stable service errors.
+3. Added protected `POST /api/user/sync`, `GET /api/user/me`, and `PATCH /api/user/me` endpoints.
+4. Added strict Zod validation for profile updates and safe unique-username conflict handling.
+5. Connected the frontend auth provider to synchronize the application user after session restoration, including bearer-token and credentialed-cookie transport.
+6. Added browser API URL configuration and server CORS allowlisting.
+7. Added tests for idempotent synchronization, UUID compatibility, profile validation, conflict handling, and protected user routes.
+8. Updated Phase 4 documentation and task statuses.
+
+### Verification
+
+- Server tests: 13 passed.
+- Server build: passed.
+- Web build: passed.
+- Web lint: passed.
+- Live Neon Auth/database verification is pending the configured Neon Auth environment and development account.
+
+## 2026-12-14 — Completed authentication Phase 5 implementation
+
+### Request
+
+Implement meeting authorization and add tests for every important authorization boundary.
+
+### Work performed
+
+1. Selected authenticated-link access for V1 meetings and documented joinability rules.
+2. Added reusable meeting authorization policies for view, join, start, end, cancel, and leave.
+3. Replaced temporary meeting ownership with the verified authenticated caller.
+4. Added authenticated `/api/meetings` routes for creation, listing, details, join, leave, start, end, and cancel.
+5. Added caller-scoped listing, privacy-safe detail access, host-only lifecycle actions, participant upsert joins, and self-scoped leaves.
+6. Added host participant creation when a meeting is created.
+7. Added policy and service tests plus unauthenticated HTTP route tests.
+8. Updated the Phase 5 task tracker and development documentation.
+
+### Verification
+
+- Server tests: 23 passed.
+- Server build: passed.
+- Automated negative authorization coverage includes host, participant, unrelated user, unauthenticated, missing meeting, invalid state, duplicate join, and forged host cases.
+- Live two-user/database verification remains pending Neon Auth configuration and a development account.
+
+## 2026-12-14 - Completed authentication Phase 6 implementation
+
+### Request
+
+Implement Socket.IO authentication and authorization for meeting rooms, including tests.
+
+### Work performed
+
+1. Added Socket.IO server initialization to the existing HTTP server.
+2. Reused the Neon Auth JWT/cookie adapter for handshake verification and attached trusted identity to each socket.
+3. Added temporary room membership tracking that is separate from durable meeting participants.
+4. Added database-backed authorization before realtime join, strict schemas for realtime payloads, and membership checks for leave, heartbeat, and signaling.
+5. Added explicit logout and disconnect cleanup with safe, idempotent durable leave attempts.
+6. Added room-manager, handshake, and Socket.IO handler tests.
+7. Updated the Phase 6 task tracker and development context documentation.
+
+### Verification
+
+- Server tests: 30 passed.
+- Server TypeScript check: passed.
+- Automated forged-identity, invalid-payload, unauthorized-join, logout, and disconnect coverage: passed.
+- Live two-browser verification remains pending configured Neon Auth credentials and a development account.
+
+## 2026-12-14 - Completed authentication Phase 7 implementation
+
+### Request
+
+Implement media authorization and resource cleanup for the WebRTC/mediasoup boundary, with tests.
+
+### Work performed
+
+1. Defined participant-based publish/consume permissions and added the server-side participant cap.
+2. Added `MAX_MEETING_PARTICIPANTS` configuration with a default of 8.
+3. Enforced the cap before durable meeting joins while preserving idempotent re-joins.
+4. Added meeting-scoped transport, producer, and consumer resource tracking.
+5. Added membership, ownership, direction, and same-room checks for media events.
+6. Added transitive resource cleanup on leave, logout, and disconnect.
+7. Added tests for participant limits, unauthorized media access, room mismatch, transport direction, and cleanup.
+
+### Verification
+
+- Server TypeScript check: passed.
+- Server tests: 34 passed.
+- Native browser/WebRTC and mediasoup-worker verification remains pending because the project currently has no native media adapter or configured media worker.
+
+## 2026-12-14 - Completed authentication Phase 8 implementation
+
+### Request
+
+Complete security verification and hardening for authentication and authorization.
+
+### Work performed
+
+1. Added security regression tests for authentication outcomes, spoofing, meeting authorization, Socket.IO authorization, media authorization, and secret markers.
+2. Added process-local HTTP API rate limiting with stable error responses.
+3. Added Socket.IO connection limits and per-socket media resource limits.
+4. Documented V1 limits, repeatable commands, expected results, observed results, and the manual two-browser checklist.
+5. Updated the Phase 8 task tracker, development context, and server test documentation.
+
+### Verification
+
+- Server TypeScript check: passed.
+- Server build: passed.
+- Server tests: 38 passed.
+- Live revoked-session and two-browser verification remain pending configured Neon Auth/database credentials and development accounts.

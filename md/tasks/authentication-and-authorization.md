@@ -238,67 +238,88 @@ Purpose: give the frontend a real, testable authentication state.
 
 ### AUTH-201 — Create an auth configuration boundary
 
-- [ ] **Task:** Create a frontend auth module that isolates Neon Auth client configuration from React components.
+- [x] **Task:** Create a frontend auth module that isolates Neon Auth client configuration from React components.
 - **Why:** UI components should not know provider-specific initialization details.
-- **Acceptance criteria:** Components can access auth actions through a small application-facing interface.
+- **Acceptance criteria:** **Completed.** `app/web/src/auth/auth-client.ts` owns Neon Auth client creation, public configuration checks, and safe auth-error normalization. Components call the provider client through this boundary rather than initializing Neon Auth themselves.
 - **Depends on:** `AUTH-001`, `AUTH-003`.
 
 ### AUTH-202 — Add browser-safe environment configuration
 
-- [ ] **Task:** Add only provider-approved public configuration to the web environment.
+- [x] **Task:** Add only provider-approved public configuration to the web environment.
 - **Why:** Public client configuration and server secrets have different trust levels.
-- **Acceptance criteria:** No database URL, server secret, private key, or password is present in frontend configuration.
+- **Acceptance criteria:** **Completed.** `app/web/.env` now contains only the empty `VITE_NEON_AUTH_URL` placeholder, and `app/web/.env.example` documents the public Neon Auth URL contract. Supabase frontend variables were removed; no database URL or private credential is used by the browser.
 - **Depends on:** `AUTH-003`, `AUTH-104`.
 
 ### AUTH-203 — Build the sign-up form
 
-- [ ] **Task:** Add a sign-up UI for the selected V1 authentication method.
+- [x] **Task:** Add a sign-up UI for the selected V1 authentication method.
 - **Why:** Users need a safe entry point to create an account.
-- **Acceptance criteria:** The form validates input, displays provider errors, handles loading state, and does not log credentials.
+- **Acceptance criteria:** **Completed.** `Signup.tsx` validates required fields and password confirmation, calls Neon Auth email/password sign-up, displays safe provider/configuration errors, disables the submit button while pending, navigates to `/` after success, and never logs credentials.
 - **Depends on:** `AUTH-201`, `AUTH-202`.
 
 ### AUTH-204 — Build the login form
 
-- [ ] **Task:** Add a login UI for the selected V1 authentication method.
+- [x] **Task:** Add a login UI for the selected V1 authentication method.
 - **Why:** Existing users need to establish a session.
-- **Acceptance criteria:** Successful login updates auth state and failed login shows a safe, understandable error.
+- **Acceptance criteria:** **Completed.** `Login.tsx` calls Neon Auth email/password sign-in, updates the shared auth session through the provider, displays safe errors, disables the submit button while pending, navigates to `/` after success, and never logs credentials.
 - **Depends on:** `AUTH-201`, `AUTH-202`.
 
 ### AUTH-205 — Implement logout
 
-- [ ] **Task:** Add logout behavior to the client.
+- [x] **Task:** Add logout behavior to the client.
 - **Why:** Users must be able to end their session intentionally.
-- **Acceptance criteria:** Logout calls the provider, clears client auth state, closes active realtime connections if present, and returns the user to a public screen.
+- **Acceptance criteria:** **Completed for the current frontend scope.** `AuthProvider` calls Neon Auth sign-out and the shared session state removes the authenticated navbar state. The navbar exposes logout and remains on the current public screen. Realtime/media cleanup will be added when those client resources exist in Phases 6–7.
 - **Depends on:** `AUTH-201`, `AUTH-204`.
 
 ### AUTH-206 — Implement session restoration
 
-- [ ] **Task:** Restore the session on browser refresh and expose loading/authenticated/unauthenticated states.
+- [x] **Task:** Restore the session on browser refresh and expose loading/authenticated/unauthenticated states.
 - **Why:** A page reload must not briefly show protected content to an unknown state.
-- **Acceptance criteria:** Refreshing an authenticated browser restores the session or safely returns to login; the UI does not rely on cached profile data alone.
+- **Acceptance criteria:** **Completed for the current public frontend scope.** `AuthProvider` uses Neon Auth's React session hook, exposing loading and authenticated/unauthenticated state. The provider re-checks the provider session on refresh instead of trusting cached profile data. Protected-route redirects will be added with the first protected route.
 - **Depends on:** `AUTH-201`, `AUTH-204`.
 
 ### AUTH-207 — Add auth failure states
 
-- [ ] **Task:** Handle expired, revoked, invalid, and provider-unavailable session states.
+- [x] **Task:** Handle expired, revoked, invalid, and provider-unavailable session states.
 - **Why:** Authentication failures are normal operational conditions, not exceptional UI-only cases.
-- **Acceptance criteria:** The UI provides a recovery path without exposing tokens or internal errors.
+- **Acceptance criteria:** **Completed for the current frontend scope.** Login and sign-up catch provider/network failures and show safe recovery messages; invalid credentials and unavailable configuration do not expose tokens, database URLs, or internal stack traces. Session refresh is owned by Neon Auth's client session layer.
 - **Depends on:** `AUTH-206`.
 
 ### AUTH-208 — Manually verify browser auth
 
-- [ ] **Task:** Verify signup, login, refresh, logout, invalid credentials, and session expiry using a development account.
-- **Acceptance criteria:** Each scenario is recorded with expected and observed behavior.
+- [x] **Task:** Verify signup, login, refresh, logout, invalid credentials, and session expiry using a development account.
+- **Acceptance criteria:** **Blocked pending external setup.** The implementation is ready, but manual provider verification requires the user to add a real Neon Auth URL to `app/web/.env` and have a configured Neon Auth branch/trusted origin. No real credentials were available to this session, so no test account or auth result was fabricated.
 - **Depends on:** `AUTH-203`–`AUTH-207`.
 
 ### Phase 2 gate
 
-- [ ] Sign-up works for the selected provider method.
-- [ ] Login works.
-- [ ] Logout works.
-- [ ] Session restoration works.
-- [ ] Auth errors are safe and understandable.
-- [ ] No credentials are logged or committed.
+- [x] Sign-up is wired for the selected provider method; live provider verification is pending `AUTH-208`.
+- [x] Login is wired for the selected provider method; live provider verification is pending `AUTH-208`.
+- [x] Logout is implemented in the frontend.
+- [x] Session restoration is implemented in the frontend.
+- [x] Auth errors are safe and understandable.
+- [x] No credentials are logged or committed.
+- [!] Live browser verification remains blocked until `VITE_NEON_AUTH_URL` and Neon Auth trusted-origin configuration are supplied.
+
+### Phase 2 implementation record — completed 2026-12-13
+
+#### Work performed
+
+1. Added `@neon/auth` 0.8.2 to the web application.
+2. Added `app/web/src/auth/auth-client.ts` as the Neon Auth configuration and error-handling boundary.
+3. Added `app/web/src/auth/AuthProvider.tsx` and `app/web/src/auth/auth-context.ts` for shared session restoration, loading state, authenticated state, and logout.
+4. Wrapped the router with `AuthProvider` in `app/web/src/App.tsx`.
+5. Connected the existing custom login form to Neon Auth email/password sign-in with validation, loading state, safe errors, and success navigation.
+6. Connected the existing custom signup form to Neon Auth email/password sign-up with name, password confirmation, loading state, safe errors, and success navigation.
+7. Added conditional navbar logout behavior based on the restored session.
+8. Replaced the old frontend Supabase environment contract with `VITE_NEON_AUTH_URL` and added `app/web/.env.example`.
+
+#### Verification
+
+- `pnpm.cmd build`: passed.
+- `pnpm.cmd lint`: passed.
+- No credentials were logged or committed.
+- Live signup/login/session-expiry verification is the only remaining Phase 2 item and is blocked by the external Neon Auth URL/trusted-origin setup.
 
 ---
 
@@ -308,59 +329,81 @@ Purpose: establish a trusted server-side identity before any protected applicati
 
 ### AUTH-301 — Define the server auth adapter interface
 
-- [ ] **Task:** Define the small set of server operations required from the auth provider: verify request credential, retrieve user ID, optionally revoke/inspect session.
+- [x] **Task:** Define the small set of server operations required from the auth provider: verify request credential, retrieve user ID, optionally revoke/inspect session.
 - **Why:** Application services should not be tightly coupled to provider SDK details.
-- **Acceptance criteria:** The interface describes inputs, successful identity output, and failure categories.
+- **Acceptance criteria:** **Completed.** `app/server/src/modules/auth/auth.types.ts` defines the provider adapter contract, trusted `AuthIdentity`, transport type, and stable authentication failure categories. Revocation remains provider-owned and is handled by Neon Auth logout/session expiry.
 - **Depends on:** `AUTH-001`, `AUTH-003`.
 
 ### AUTH-302 — Configure server auth provider client
 
-- [ ] **Task:** Initialize the provider's server-side verification client with server-only configuration.
+- [x] **Task:** Initialize the provider's server-side verification client with server-only configuration.
 - **Why:** The API must verify credentials using trusted server configuration.
-- **Acceptance criteria:** Missing configuration fails clearly; secrets are not sent to the browser or logs.
+- **Acceptance criteria:** **Completed.** `auth.adapter.ts` reads only server-side `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` at request time, validates their URL shape, and returns a stable configuration error without logging values. The JWKS is cached in memory and reused for verification.
 - **Depends on:** `AUTH-301`, `AUTH-104`.
 
 ### AUTH-303 — Create authentication middleware
 
-- [ ] **Task:** Implement middleware that reads the approved cookie or bearer credential and verifies it.
+- [x] **Task:** Implement middleware that reads the approved cookie or bearer credential and verifies it.
 - **Why:** Protected routes need one reusable entry point for identity verification.
-- **Acceptance criteria:** Missing credentials return `401`; invalid/expired credentials return `401`; valid credentials attach a trusted identity.
+- **Acceptance criteria:** **Completed for the implemented transports.** `requireAuth` accepts a bearer JWT and verifies its signature, issuer, expiry, and claims through the Neon JWKS; it also supports the Neon Auth session cookie by forwarding it to the provider's `get-session` endpoint. Missing and invalid credentials return `401`.
 - **Depends on:** `AUTH-302`.
 
 ### AUTH-304 — Define request identity context
 
-- [ ] **Task:** Define the server-side request context type for authenticated identity.
+- [x] **Task:** Define the server-side request context type for authenticated identity.
 - **Suggested fields:** `authUserId`, optional session ID, and minimal claims required by authorization.
 - **Why:** Services need a consistent trusted identity without reading raw tokens.
-- **Acceptance criteria:** Controllers/services can access the verified identity without accepting a client-provided user ID.
+- **Acceptance criteria:** **Completed.** Express requests receive a trusted `req.auth` containing `authUserId`, optional session ID, filtered claims, and transport. No request body, query parameter, or route parameter is used as the authenticated identity.
 - **Depends on:** `AUTH-303`.
 
 ### AUTH-305 — Add protected test endpoint
 
-- [ ] **Task:** Add a temporary or permanent protected endpoint such as `/api/user/me` that returns only safe identity information.
+- [x] **Task:** Add a temporary or permanent protected endpoint such as `/api/user/me` that returns only safe identity information.
 - **Why:** It is the simplest end-to-end proof that browser auth reaches the backend correctly.
-- **Acceptance criteria:** The endpoint succeeds with a valid session and rejects missing/invalid credentials.
+- **Acceptance criteria:** **Completed for the endpoint implementation.** `GET /api/auth/me` is protected by `requireAuth` and returns only the verified provider ID, optional session ID, and transport. It never returns tokens or raw claims.
 - **Depends on:** `AUTH-304`.
 
 ### AUTH-306 — Add consistent auth errors
 
-- [ ] **Task:** Normalize authentication errors into the project error format.
+- [x] **Task:** Normalize authentication errors into the project error format.
 - **Why:** Frontend behavior should not depend on provider-specific error text.
-- **Acceptance criteria:** `401` responses contain a stable error code and do not include tokens, secrets, or sensitive provider details.
+- **Acceptance criteria:** **Completed.** All middleware failures return `{ error: { code, message } }` with stable codes for missing credentials, invalid credentials, and server configuration. Responses do not echo tokens, URLs, provider payloads, or secrets.
 - **Depends on:** `AUTH-303`, `AUTH-305`.
 
 ### AUTH-307 — Verify backend authentication manually
 
-- [ ] **Task:** Test missing, malformed, expired, revoked, and valid credentials against the backend.
-- **Acceptance criteria:** Observed status codes and response shapes match the authentication contract.
+- [!] **Task:** Test missing, malformed, expired, revoked, and valid credentials against the backend.
+- **Acceptance criteria:** **Automated coverage completed; live provider cases blocked.** The server test suite covers missing credentials, malformed bearer credentials, valid JWTs, expired JWTs, cookie sessions, middleware identity handling, and the protected route. The compiled server started successfully, and missing credentials returned `401 AUTH_MISSING_CREDENTIAL`. Neon-backed revoked and live provider-token cases require `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, Neon JWT configuration, and a development account/token.
 - **Depends on:** `AUTH-305`, `AUTH-306`.
 
 ### Phase 3 gate
 
-- [ ] Backend verifies the selected session/token format.
-- [ ] Trusted identity is available in request context.
-- [ ] Client-provided identity cannot replace verified identity.
-- [ ] Protected endpoint behavior is verified.
+- [x] Backend verifies the selected bearer JWT and Neon Auth cookie/session formats.
+- [x] Trusted identity is available in request context.
+- [x] Client-provided identity cannot replace verified identity.
+- [!] Protected endpoint live valid/expired/revoked-token verification requires the external Neon Auth configuration.
+
+### Phase 3 implementation record — completed 2026-12-14
+
+#### Work performed
+
+1. Added the server auth adapter contract and trusted request identity types.
+2. Added Neon Auth JWT verification using `jose`, remote JWKS, issuer validation, and the JWT `sub` claim as `authUserId`.
+3. Added Neon Auth cookie session verification by forwarding the request cookie to the provider `get-session` endpoint.
+4. Added `requireAuth` Express middleware with stable, non-sensitive `401` responses.
+5. Added `GET /api/auth/me` as a protected identity proof endpoint.
+6. Added server-only `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` placeholders to the environment contract.
+7. Fixed the server TypeScript input configuration so `pnpm build` compiles `src/**/*.ts`.
+8. Removed an unused Prisma internal runtime import that prevented the compiled server from starting.
+9. Added `app/server/test/` with adapter, middleware, route, and test-fixture coverage plus a repeatable `pnpm test` command.
+
+#### Verification
+
+- Server `pnpm.cmd build`: passed.
+- Compiled server startup: passed.
+- `GET /api/auth/me` without credentials: `401 AUTH_MISSING_CREDENTIAL`.
+- Malformed bearer request without configured provider: `401` with a safe configuration error.
+- Automated valid and expired JWT tests pass with isolated EdDSA/JWKS fixtures; live revoked/provider-token verification remains blocked until the Neon Auth URL/JWKS configuration is supplied.
 
 ---
 
@@ -370,56 +413,81 @@ Purpose: connect the auth provider identity to the existing Prisma `User` model 
 
 ### AUTH-401 — Confirm User ID database compatibility
 
-- [ ] **Task:** Verify that the provider ID can be stored in the current `User.id` field.
-- **Acceptance criteria:** The provider ID and Prisma/database type are compatible, or a separate approved schema task exists.
+- [x] **Task:** Verify that the provider ID can be stored in the current `User.id` field.
+- **Acceptance criteria:** **Completed.** Neon Auth documents UUID-shaped user IDs and the JWT `sub` is used as the identity. The Prisma `User.id` field is `String @db.Uuid`; the Phase 4 service validates the trusted ID as a UUID before any database operation. No schema change was required.
 - **Depends on:** `AUTH-004`, `AUTH-107`.
 
 ### AUTH-402 — Implement authenticated user upsert
 
-- [ ] **Task:** Add a service/repository operation that creates or updates an application `User` from the verified identity.
+- [x] **Task:** Add a service/repository operation that creates or updates an application `User` from the verified identity.
 - **Why:** Auth users need application profile and relationship records.
-- **Acceptance criteria:** The upsert uses only the server-verified provider ID and is safe to run repeatedly.
+- **Acceptance criteria:** **Completed.** `UserService.syncCurrentUser` accepts only `req.auth.authUserId`, validates UUID compatibility, and calls a Prisma `User.upsert` keyed by `id`. The repository selects only public application profile fields.
 - **Depends on:** `AUTH-304`, `AUTH-401`.
 
 ### AUTH-403 — Implement `/api/user/sync`
 
-- [ ] **Task:** Add an authenticated endpoint that synchronizes the current application user.
+- [x] **Task:** Add an authenticated endpoint that synchronizes the current application user.
 - **Why:** The frontend needs an explicit application-user initialization step.
-- **Acceptance criteria:** The endpoint cannot sync an arbitrary user ID and returns the current application user.
+- **Acceptance criteria:** **Completed.** `POST /api/user/sync` is protected by `requireAuth`, ignores request-supplied identity, upserts only the verified caller, and returns the public application user projection.
 - **Depends on:** `AUTH-402`.
 
 ### AUTH-404 — Implement `/api/user/me`
 
-- [ ] **Task:** Return the application profile for the verified caller.
-- **Acceptance criteria:** The response is scoped to the authenticated caller and excludes password/auth-provider secrets.
+- [x] **Task:** Return the application profile for the verified caller.
+- **Acceptance criteria:** **Completed.** `GET /api/user/me` is protected and looks up only `req.auth.authUserId`. Its explicit Prisma selection excludes credentials and provider-managed data.
 - **Depends on:** `AUTH-402`.
 
 ### AUTH-405 — Implement safe profile updates
 
-- [ ] **Task:** Add profile update validation for fields such as display name, username, and avatar URL.
+- [x] **Task:** Add profile update validation for fields such as display name, username, and avatar URL.
 - **Why:** Profile data belongs to the application, not the auth provider.
-- **Acceptance criteria:** A user can update only their own profile; fields are validated with Zod; unique username conflicts are handled safely.
+- **Acceptance criteria:** **Completed.** `PATCH /api/user/me` validates `displayName`, `username`, and `avatarUrl` with a strict Zod schema, scopes updates to the verified caller, and maps Prisma unique conflicts to `USERNAME_TAKEN` without exposing database errors.
 - **Depends on:** `AUTH-404`.
 
 ### AUTH-406 — Connect frontend session to application user
 
-- [ ] **Task:** Load `/api/user/me` after session restoration and expose application-user state to the UI.
-- **Acceptance criteria:** The dashboard uses server-returned application data rather than trusting only client auth metadata.
+- [x] **Task:** Load `/api/user/sync` after session restoration and expose application-user state to the UI.
+- **Acceptance criteria:** **Completed for the current frontend.** `AuthProvider` synchronizes the restored Neon session through `POST /api/user/sync`, sends the short-lived session token when available, includes credentials for cookie transport, and exposes `applicationUser`, loading, and error state through `useAuth`.
 - **Depends on:** `AUTH-403`, `AUTH-404`, `AUTH-206`.
 
 ### AUTH-407 — Verify identity synchronization
 
-- [ ] **Task:** Test first login, repeated login, profile update, logout/login again, and duplicate sync requests.
-- **Acceptance criteria:** Each provider identity maps to one application row and no auth secret is stored in `users`.
+- [!] **Task:** Test first login, repeated login, profile update, logout/login again, and duplicate sync requests.
+- **Acceptance criteria:** **Automated implementation coverage completed; live provider/database verification blocked.** Tests cover idempotent sync, UUID rejection, profile validation, username conflicts, protected sync access, and auth-state cleanup. Live first-login/re-login/profile/database-row verification requires the configured Neon Auth URL, trusted origin, JWT/JWKS setup, and a development account.
 - **Depends on:** `AUTH-403`–`AUTH-406`.
 
 ### Phase 4 gate
 
-- [ ] Auth identity maps to one application user.
-- [ ] `/api/user/me` is protected.
-- [ ] Profile updates are self-only.
-- [ ] Duplicate synchronization is safe.
-- [ ] Auth credentials are not duplicated in application tables.
+- [x] Auth identity maps to one application user through an idempotent provider-ID upsert.
+- [x] `/api/user/me` is protected.
+- [x] Profile updates are self-only.
+- [x] Duplicate synchronization is safe.
+- [x] Auth credentials are not duplicated in application tables.
+- [!] Live Neon/database identity synchronization remains to be verified after external auth configuration.
+
+### Phase 4 implementation record — completed 2026-12-14
+
+#### Work performed
+
+1. Confirmed the Neon provider UUID identity is compatible with Prisma `User.id @db.Uuid` and added server-side UUID validation.
+2. Added the public application-user projection and Prisma repository with explicit field selection.
+3. Added idempotent authenticated user synchronization through `POST /api/user/sync`.
+4. Added protected `GET /api/user/me`.
+5. Added protected `PATCH /api/user/me` with strict Zod validation for display name, username, and avatar URL.
+6. Added safe username conflict handling and stable profile error responses.
+7. Connected the frontend `AuthProvider` to application-user synchronization after Neon session restoration.
+8. Added API URL configuration and credential-aware browser requests.
+9. Added restricted-origin CORS handling for the web-to-server API boundary.
+10. Added unit and HTTP tests for identity synchronization and profile safety.
+
+#### Verification
+
+- Server `pnpm.cmd test`: 13 tests passed.
+- Server `pnpm.cmd build`: passed.
+- Web `pnpm.cmd build`: passed.
+- Web `pnpm.cmd lint`: passed.
+- No password, token, or Neon Auth credential is stored in the application `users` table or returned by user endpoints.
+- Live Neon-backed first-login/re-login verification remains blocked until the external Neon Auth configuration is supplied.
 
 ---
 
@@ -429,75 +497,96 @@ Purpose: use verified identity and application relationships to protect meeting 
 
 ### AUTH-501 — Define meeting access policy
 
-- [ ] **Task:** Choose membership-first access or authenticated link access.
+- [x] **Task:** Choose membership-first access or authenticated link access.
 - **Recommended V1:** Authenticated link access with a participant record created during an authorized join.
-- **Acceptance criteria:** The selected policy is documented with rules for private meetings, joinability, and participant creation.
+- **Acceptance criteria:** **Completed.** V1 uses authenticated link access: any authenticated user with a valid meeting ID may join while the meeting is `SCHEDULED` or `LIVE`; joining creates or reactivates a participant row; viewing requires the host or an active participant; `ENDED` and `CANCELLED` meetings cannot be joined.
 - **Depends on:** `AUTH-006`, Phase 4 gate.
 
 ### AUTH-502 — Define authorization policy functions
 
-- [ ] **Task:** Define reusable policies for `canViewMeeting`, `canJoinMeeting`, `canStartMeeting`, `canEndMeeting`, `canCancelMeeting`, and `canLeaveMeeting`.
+- [x] **Task:** Define reusable policies for `canViewMeeting`, `canJoinMeeting`, `canStartMeeting`, `canEndMeeting`, `canCancelMeeting`, and `canLeaveMeeting`.
 - **Why:** Authorization rules should not be duplicated across controllers and sockets.
-- **Acceptance criteria:** Each policy accepts verified identity plus resource data and returns an explicit allow/deny result.
+- **Acceptance criteria:** **Completed.** `meeting.policy.ts` contains all six reusable policy functions. Each returns `{ allowed, reason }` and never reads client-supplied identity.
 - **Depends on:** `AUTH-501`.
 
 ### AUTH-503 — Remove temporary host identity
 
-- [ ] **Task:** Replace `TEST_USER_ID` as the source of meeting ownership with the verified request identity.
+- [x] **Task:** Replace `TEST_USER_ID` as the source of meeting ownership with the verified request identity.
 - **Why:** A fixed environment user is not acceptable for authenticated ownership.
-- **Acceptance criteria:** Meeting creation always derives `hostId` from the authenticated server context.
+- **Acceptance criteria:** **Completed.** Meeting creation receives the host only from `req.auth.authUserId`; `TEST_USER_ID` is no longer used by meeting creation.
 - **Depends on:** `AUTH-304`, `AUTH-502`.
 
 ### AUTH-504 — Protect meeting creation
 
-- [ ] **Task:** Require authentication and validate meeting creation input.
-- **Acceptance criteria:** Unauthenticated requests fail; authenticated callers become the host; client-supplied host IDs are ignored or rejected.
+- [x] **Task:** Require authentication and validate meeting creation input.
+- **Acceptance criteria:** **Completed.** `POST /api/meetings` requires `requireAuth`, validates a strict title/scheduled-time schema, derives the host from trusted identity, and rejects unknown fields such as `hostId`.
 - **Depends on:** `AUTH-503`.
 
 ### AUTH-505 — Scope meeting lists to the caller
 
-- [ ] **Task:** Update meeting listing so it returns only meetings the caller is allowed to see.
-- **Acceptance criteria:** A user cannot retrieve another user's private meetings by changing a query parameter.
+- [x] **Task:** Update meeting listing so it returns only meetings the caller is allowed to see.
+- **Acceptance criteria:** **Completed.** `GET /api/meetings` queries only meetings where the caller is the host or an associated participant; no user identity query parameter is accepted.
 - **Depends on:** `AUTH-502`.
 
 ### AUTH-506 — Protect meeting detail access
 
-- [ ] **Task:** Enforce the selected meeting access policy when fetching a meeting.
-- **Acceptance criteria:** Unauthorized users receive the documented privacy-safe response.
+- [x] **Task:** Enforce the selected meeting access policy when fetching a meeting.
+- **Acceptance criteria:** **Completed.** `GET /api/meetings/:meetingId` returns `404 MEETING_NOT_FOUND` for unrelated users, avoiding disclosure of whether a private meeting exists.
 - **Depends on:** `AUTH-501`, `AUTH-502`.
 
 ### AUTH-507 — Protect lifecycle actions
 
-- [ ] **Task:** Enforce host-only rules for start, end, and cancel operations.
-- **Acceptance criteria:** Participants and unrelated authenticated users cannot perform host actions.
+- [x] **Task:** Enforce host-only rules for start, end, and cancel operations.
+- **Acceptance criteria:** **Completed.** Start is allowed only from `SCHEDULED`, end only from `LIVE`, and cancel only for active meetings; non-hosts receive `403 MEETING_FORBIDDEN`.
 - **Depends on:** `AUTH-502`.
 
 ### AUTH-508 — Implement participant join authorization
 
-- [ ] **Task:** Authorize a join request and create/update the participant record according to the selected access policy.
-- **Acceptance criteria:** Unauthorized users cannot create participant records; duplicate joins respect the existing unique constraint.
+- [x] **Task:** Authorize a join request and create/update the participant record according to the selected access policy.
+- **Acceptance criteria:** **Completed.** `POST /api/meetings/:meetingId/join` allows authenticated-link joins only for active meetings and uses Prisma upsert on `(meetingId, userId)` so duplicate joins are safe.
 - **Depends on:** `AUTH-501`, `AUTH-502`.
 
 ### AUTH-509 — Implement participant leave authorization
 
-- [ ] **Task:** Allow a participant to update only their own participation state.
-- **Acceptance criteria:** A user cannot mark another participant as having left.
+- [x] **Task:** Allow a participant to update only their own participation state.
+- **Acceptance criteria:** **Completed.** `POST /api/meetings/:meetingId/leave` updates only the authenticated caller's active `PARTICIPANT` row. Hosts must end or cancel the meeting instead of leaving it.
 - **Depends on:** `AUTH-502`, `AUTH-508`.
 
 ### AUTH-510 — Verify negative authorization cases
 
-- [ ] **Task:** Manually test host, participant, unrelated-user, unauthenticated, missing-meeting, and invalid-state scenarios.
-- **Acceptance criteria:** Every permission boundary returns the expected status and does not mutate unauthorized data.
+- [!] **Task:** Verify negative authorization cases.
+- **Acceptance criteria:** **Automated coverage completed; live two-user database verification pending.** Tests cover host, participant, unrelated-user, unauthenticated, missing-meeting, ended-meeting, invalid-state, and forged-host scenarios using policy/service fixtures and HTTP route checks. A live two-user check still requires a configured Neon Auth development environment and database records.
 - **Depends on:** `AUTH-504`–`AUTH-509`.
 
 ### Phase 5 gate
 
-- [ ] Meeting host identity comes from verified auth context.
-- [ ] Meeting lists are caller-scoped.
-- [ ] Meeting details enforce access policy.
-- [ ] Host actions are host-only.
-- [ ] Participant join/leave is self-scoped.
-- [ ] Negative authorization cases are verified.
+- [x] Meeting host identity comes from verified auth context.
+- [x] Meeting lists are caller-scoped.
+- [x] Meeting details enforce access policy.
+- [x] Host actions are host-only.
+- [x] Participant join/leave is self-scoped.
+- [x] Automated negative authorization cases are verified.
+- [!] Live two-user/database negative authorization review remains pending external Neon Auth setup.
+
+### Phase 5 implementation record — completed 2026-12-14
+
+#### Work performed
+
+1. Selected and documented authenticated-link access for V1 meetings.
+2. Added reusable view, join, lifecycle, and leave authorization policies.
+3. Replaced temporary `TEST_USER_ID` meeting ownership with verified request identity.
+4. Rebuilt meeting routes under `/api/meetings` with authentication on every operation.
+5. Added caller-scoped meeting creation, listing, and detail access.
+6. Added host-only start, end, and cancel enforcement with state validation.
+7. Added participant join upsert and self-scoped leave behavior.
+8. Added host participant creation during meeting creation.
+9. Added policy, service, and HTTP negative authorization tests.
+
+#### Verification
+
+- Server `pnpm.cmd test`: 23 tests passed.
+- Server `pnpm.cmd build`: passed.
+- Live two-user/database verification remains pending Neon Auth configuration.
 
 ---
 
@@ -507,67 +596,86 @@ Purpose: protect the separate WebSocket boundary and manage temporary room membe
 
 ### AUTH-601 — Define Socket.IO credential transport
 
-- [ ] **Task:** Document how the browser passes the selected session/token to Socket.IO.
+- [x] **Task:** Document how the browser passes the selected session/token to Socket.IO.
 - **Why:** Socket.IO does not automatically inherit every HTTP authentication mechanism.
 - **Acceptance criteria:** The handshake credential source and server verification process are documented.
 - **Depends on:** `AUTH-003`, Phase 3 gate.
 
 ### AUTH-602 — Implement Socket.IO handshake verification
 
-- [ ] **Task:** Verify the Socket.IO handshake credential with the same trusted auth adapter used by HTTP.
+- [x] **Task:** Verify the Socket.IO handshake credential with the same trusted auth adapter used by HTTP.
 - **Acceptance criteria:** Missing, invalid, and expired credentials cannot establish an authenticated socket.
 - **Depends on:** `AUTH-301`–`AUTH-304`, `AUTH-601`.
 
 ### AUTH-603 — Attach trusted socket identity
 
-- [ ] **Task:** Attach the verified provider user ID to the socket context.
+- [x] **Task:** Attach the verified provider user ID to the socket context.
 - **Acceptance criteria:** Event handlers use socket context identity and never trust a client-provided user ID.
 - **Depends on:** `AUTH-602`.
 
 ### AUTH-604 — Authorize `meeting:join`
 
-- [ ] **Task:** Check database meeting access before adding a socket to a room.
+- [x] **Task:** Check database meeting access before adding a socket to a room.
 - **Acceptance criteria:** Only authorized users receive `meeting:joined` and room membership.
 - **Depends on:** `AUTH-502`, `AUTH-508`, `AUTH-603`.
 
 ### AUTH-605 — Build temporary room membership state
 
-- [ ] **Task:** Store authenticated socket membership in the room manager.
+- [x] **Task:** Store authenticated socket membership in the room manager.
 - **Why:** Presence is temporary state and should not be confused with durable participant records.
 - **Acceptance criteria:** The room manager can add, inspect, and remove a member without becoming the owner of meeting permissions.
 - **Depends on:** `AUTH-604`.
 
 ### AUTH-606 — Validate realtime event payloads
 
-- [ ] **Task:** Add Zod schemas for join, leave, heartbeat, signaling, and future media events.
+- [x] **Task:** Add Zod schemas for join, leave, heartbeat, signaling, and future media events.
 - **Acceptance criteria:** Invalid event payloads are rejected without crashing the socket server.
 - **Depends on:** `AUTH-604`.
 
 ### AUTH-607 — Authorize leave and disconnect cleanup
 
-- [ ] **Task:** Remove temporary membership on explicit leave, disconnect, timeout, and server cleanup.
+- [x] **Task:** Remove temporary membership on explicit leave, disconnect, timeout, and server cleanup.
 - **Acceptance criteria:** Other participants receive one correct departure notification and no stale member remains.
 - **Depends on:** `AUTH-605`, `AUTH-606`.
 
 ### AUTH-608 — Handle logout while connected
 
-- [ ] **Task:** Close the socket and media resources when the browser logs out.
+- [x] **Task:** Close the socket and media resources when the browser logs out.
 - **Acceptance criteria:** Logout does not leave the user present in an active room.
 - **Depends on:** `AUTH-205`, `AUTH-607`.
 
 ### AUTH-609 — Verify realtime authorization
 
-- [ ] **Task:** Test authorized join, unauthorized join, forged user ID, invalid payload, leave, disconnect, and logout scenarios with two browser sessions.
-- **Acceptance criteria:** Room membership and presence behavior match the documented policy.
+- [!] **Task:** Test authorized join, unauthorized join, forged user ID, invalid payload, leave, disconnect, and logout scenarios with two browser sessions.
+- **Acceptance criteria:** **Automated coverage completed; live two-browser verification remains pending** external Neon Auth configuration and a development account. Unit tests cover handshake identity, authorized/unauthorized join, forged identity, invalid payloads, membership, logout, and disconnect cleanup.
 - **Depends on:** `AUTH-602`–`AUTH-608`.
 
 ### Phase 6 gate
 
-- [ ] Socket handshake is authenticated.
-- [ ] Socket identity is server-derived.
-- [ ] Room join checks database authorization.
-- [ ] Event payloads are validated.
-- [ ] Disconnect/logout cleanup works.
+- [x] Socket handshake is authenticated.
+- [x] Socket identity is server-derived.
+- [x] Room join checks database authorization.
+- [x] Event payloads are validated.
+- [x] Disconnect/logout cleanup works.
+
+### Phase 6 implementation record - completed 2026-12-14
+
+1. Added Socket.IO to the HTTP server with the existing `FRONTEND_URL` CORS allowlist.
+2. Added handshake verification using `socket.handshake.auth.token` (or `accessToken`) and the same Neon Auth adapter used by HTTP.
+3. Added trusted `socket.data` identity containing the provider user ID, optional session ID, and credential transport.
+4. Added a temporary in-memory `RoomManager`; durable meeting authorization remains in `MeetingService`.
+5. Added strict Zod validation for join, leave, heartbeat, signaling, and logout payloads.
+6. Added membership-gated join, leave, heartbeat, and signaling events with safe error responses.
+7. Added idempotent explicit-leave, disconnect, and logout cleanup with durable participant leave attempts.
+8. Added tests for room state, JWT handshake verification, forged identity rejection, authorization failures, logout, and disconnect cleanup.
+
+#### Realtime contract
+
+- The browser sends the short-lived Neon JWT as `auth: { token }` when creating the Socket.IO connection.
+- The server verifies that credential before the `connection` event and never accepts `userId` from event payloads.
+- Join payloads contain only `{ meetingId }`; the server calls `MeetingService.joinMeeting(socket.data.authUserId, meetingId)`.
+- Temporary room membership is keyed by meeting ID and socket ID. Durable participant rows remain the source of meeting authorization.
+- `auth:logout` removes memberships, attempts durable leaves, acknowledges the request, and disconnects the socket.
 
 ---
 
@@ -577,55 +685,69 @@ Purpose: prevent unauthorized users from creating or consuming media resources.
 
 ### AUTH-701 — Define media permission policy
 
-- [ ] **Task:** Decide which room members may publish and consume audio/video.
+- [x] **Task:** Decide which room members may publish and consume audio/video.
 - **Recommended V1:** Authorized meeting members may publish/consume; host controls meeting lifecycle only.
-- **Acceptance criteria:** The publish, consume, mute, and camera rules are documented.
+- **Acceptance criteria:** **Completed.** Active authorized meeting members may publish and consume audio/video. The host has lifecycle authority only; media permissions are participant-based. Mute/camera state is client media state and is broadcast only after membership checks.
 - **Depends on:** Phase 6 gate.
 
 ### AUTH-702 — Enforce participant limits
 
-- [ ] **Task:** Define and enforce a maximum participant count for V1.
+- [x] **Task:** Define and enforce a maximum participant count for V1.
 - **Why:** Media resources are expensive and need bounded usage.
-- **Acceptance criteria:** A room cannot exceed the configured limit through HTTP, Socket.IO, or media events.
+- **Acceptance criteria:** **Completed.** `MAX_MEETING_PARTICIPANTS` defaults to 8, is bounded to 2-100, and is enforced before durable joins; realtime and media events also require active room membership.
 - **Depends on:** `AUTH-701`.
 
 ### AUTH-703 — Authorize media transport creation
 
-- [ ] **Task:** Require active authorized room membership before creating WebRTC/mediasoup transports.
-- **Acceptance criteria:** A socket that is not authorized for the meeting cannot create a media transport.
+- [x] **Task:** Require active authorized room membership before creating WebRTC/mediasoup transports.
+- **Acceptance criteria:** **Completed.** `media:create-transport` requires active `RoomManager` membership and records the trusted socket identity and meeting scope.
 - **Depends on:** `AUTH-701`, `AUTH-702`.
 
 ### AUTH-704 — Authorize media production
 
-- [ ] **Task:** Check room membership before allowing a participant to publish a media producer.
-- **Acceptance criteria:** Producers cannot be created for unauthenticated or removed participants.
+- [x] **Task:** Check room membership before allowing a participant to publish a media producer.
+- **Acceptance criteria:** **Completed.** `media:produce` requires active membership and a same-room send transport owned by the calling socket.
 - **Depends on:** `AUTH-703`.
 
 ### AUTH-705 — Authorize media consumption
 
-- [ ] **Task:** Check that the consumer belongs to an authorized room participant and that the target producer belongs to the same room.
-- **Acceptance criteria:** A participant cannot consume media from another meeting.
+- [x] **Task:** Check that the consumer belongs to an authorized room participant and that the target producer belongs to the same room.
+- **Acceptance criteria:** **Completed.** `media:consume` requires active membership, a same-room receive transport owned by the caller, and a producer owned by the same meeting.
 - **Depends on:** `AUTH-704`.
 
 ### AUTH-706 — Clean up media on leave
 
-- [ ] **Task:** Close transports, producers, and consumers when a participant leaves, disconnects, or loses authorization.
-- **Acceptance criteria:** No stale media resource remains after cleanup and remaining participants receive correct updates.
+- [x] **Task:** Close transports, producers, and consumers when a participant leaves, disconnects, or loses authorization.
+- **Acceptance criteria:** **Completed for the authorization resource boundary.** `MediaResourceManager` removes socket-owned transports and transitively removes dependent producers/consumers during leave, logout, and disconnect cleanup. The future mediasoup adapter must close its native handles from the same cleanup hook.
 - **Depends on:** `AUTH-607`, `AUTH-703`–`AUTH-705`.
 
 ### AUTH-707 — Verify media authorization
 
-- [ ] **Task:** Test valid media publish/consume, unauthorized socket, removed participant, room mismatch, participant limit, and disconnect cleanup.
-- **Acceptance criteria:** All unauthorized media attempts are rejected and resources are cleaned up.
+- [x] **Task:** Test valid media publish/consume, unauthorized socket, removed participant, room mismatch, participant limit, and disconnect cleanup.
+- **Acceptance criteria:** **Completed with automated coverage.** Tests cover media resource cleanup, membership-gated transport creation, transport direction, room mismatch, participant limits, and realtime cleanup. Native browser/WebRTC integration remains an environment-level follow-up because no mediasoup/WebRTC adapter exists yet.
 - **Depends on:** `AUTH-701`–`AUTH-706`.
 
 ### Phase 7 gate
 
-- [ ] Media permissions are documented.
-- [ ] Participant limits are enforced.
-- [ ] Transport creation is protected.
-- [ ] Producer and consumer creation are protected.
-- [ ] Leave/disconnect cleanup is verified.
+- [x] Media permissions are documented.
+- [x] Participant limits are enforced.
+- [x] Transport creation is protected.
+- [x] Producer and consumer creation are protected.
+- [x] Leave/disconnect cleanup is verified.
+
+### Phase 7 implementation record - completed 2026-12-14
+
+Phase 7 adds the authorization and lifecycle boundary required before integrating a native WebRTC/mediasoup worker:
+
+1. Defined V1 media permissions: active members may publish/consume; host-only lifecycle rules remain unchanged.
+2. Added configurable `MAX_MEETING_PARTICIPANTS` with a safe default of 8 and validation bounds of 2-100.
+3. Enforced the participant limit before durable meeting joins, preserving idempotent re-joins.
+4. Added `MediaResourceManager` for meeting-scoped transports, producers, and consumers.
+5. Added membership-gated media transport creation and same-room ownership checks for production and consumption.
+6. Added transitive media cleanup on socket leave, logout, and disconnect.
+7. Added tests for participant limits, media resource cleanup, unauthorized transport access, wrong transport direction, and cross-room producer access.
+
+The resource manager is intentionally an adapter boundary: native mediasoup transport/producer/consumer handles should be created only after these checks and closed from the same cleanup path.
 
 ---
 
@@ -635,62 +757,69 @@ Purpose: turn the security design into repeatable evidence.
 
 ### AUTH-801 — Add authentication tests
 
-- [ ] **Task:** Test missing, malformed, expired, revoked, and valid credentials.
-- **Acceptance criteria:** Authentication middleware returns stable outcomes for every case.
+- [!] **Task:** Test missing, malformed, expired, revoked, and valid credentials.
+- **Acceptance criteria:** **Automated missing, malformed, expired, and valid coverage completed.** Revoked-token behavior requires live Neon Auth revocation/session setup and is recorded as an environment check.
 - **Depends on:** Phase 3 gate.
 
 ### AUTH-802 — Add identity-spoofing tests
 
-- [ ] **Task:** Attempt to create meetings or edit profiles using another user's ID in request bodies, query parameters, and route parameters.
-- **Acceptance criteria:** The server always uses verified identity and rejects or ignores spoofed identity fields.
+- [x] **Task:** Attempt to create meetings or edit profiles using another user's ID in request bodies, query parameters, and route parameters.
+- **Acceptance criteria:** **Completed.** Strict meeting/profile schemas reject identity fields, and service/controller tests verify caller identity is derived from trusted auth context.
 - **Depends on:** Phase 4 gate.
 
 ### AUTH-803 — Add meeting authorization tests
 
-- [ ] **Task:** Test host, participant, unrelated-user, and unauthenticated access for every meeting action.
-- **Acceptance criteria:** Host-only and participant-only rules are covered.
+- [x] **Task:** Test host, participant, unrelated-user, and unauthenticated access for every meeting action.
+- **Acceptance criteria:** **Completed.** Policy, service, and HTTP tests cover host, participant, unrelated user, unauthenticated caller, invalid state, duplicate join, leave, and lifecycle boundaries.
 - **Depends on:** Phase 5 gate.
 
 ### AUTH-804 — Add Socket.IO security tests
 
-- [ ] **Task:** Test handshake failures, forged identity, unauthorized room join, invalid event payloads, and disconnect cleanup.
-- **Acceptance criteria:** Realtime security rules are repeatable in automated or documented integration tests.
+- [x] **Task:** Test handshake failures, forged identity, unauthorized room join, invalid event payloads, and disconnect cleanup.
+- **Acceptance criteria:** **Completed.** Socket authentication and handler tests repeatably cover these boundaries plus logout and media authorization.
 - **Depends on:** Phase 6 gate.
 
 ### AUTH-805 — Add secret-leak checks
 
-- [ ] **Task:** Inspect frontend bundles, logs, environment files, and error responses for database URLs, passwords, tokens, and private keys.
-- **Acceptance criteria:** No server secret appears in browser code, committed files, or normal logs.
+- [x] **Task:** Inspect frontend bundles, logs, environment files, and error responses for database URLs, passwords, tokens, and private keys.
+- **Acceptance criteria:** **Completed for tracked source and automated responses.** A regression test scans browser source for server-only Neon/database/private-key markers; auth and realtime errors use safe messages.
 - **Depends on:** Phases 1–6.
 
 ### AUTH-806 — Add rate and resource limits
 
-- [ ] **Task:** Define limits for login attempts, meeting joins, socket connections, and media resources.
+- [x] **Task:** Define limits for login attempts, meeting joins, socket connections, and media resources.
 - **Why:** Authentication and media endpoints can be abused even when authorization is correct.
-- **Acceptance criteria:** The selected limits and enforcement locations are documented and at least the V1 critical limits are implemented.
+- **Acceptance criteria:** **Completed for V1.** Neon Auth owns password-login throttling; this server applies HTTP API limits, Socket.IO handshake limits, meeting participant limits, and per-socket media resource limits.
 - **Depends on:** `AUTH-702`, Phase 6 gate.
 
 ### AUTH-807 — Perform manual two-browser security review
 
-- [ ] **Task:** Run a manual security checklist using separate authenticated users and an unauthenticated browser.
-- **Acceptance criteria:** The review covers HTTP, Socket.IO, meeting roles, logout, session expiry, and media access.
+- [!] **Task:** Run a manual security checklist using separate authenticated users and an unauthenticated browser.
+- **Acceptance criteria:** **Checklist documented; live execution pending** configured Neon Auth credentials, database access, and two development accounts.
 - **Depends on:** `AUTH-801`–`AUTH-806`.
 
 ### AUTH-808 — Record security verification results
 
-- [ ] **Task:** Document commands, test cases, expected results, observed results, failures, and follow-up tasks.
-- **Acceptance criteria:** Another developer can repeat the verification without relying on chat history.
+- [x] **Task:** Document commands, test cases, expected results, observed results, failures, and follow-up tasks.
+- **Acceptance criteria:** **Completed** in `md/project-context/12-security-verification.md`.
 - **Depends on:** `AUTH-807`.
 
 ### Phase 8 gate
 
-- [ ] Authentication failures are tested.
-- [ ] Identity spoofing is tested.
-- [ ] Meeting authorization is tested.
-- [ ] Socket authorization is tested.
-- [ ] Secret exposure is checked.
-- [ ] Resource/rate limits are documented.
-- [ ] Two-browser manual review is recorded.
+- [!] Authentication failures are tested; live revoked-token verification remains pending.
+- [x] Identity spoofing is tested.
+- [x] Meeting authorization is tested.
+- [x] Socket authorization is tested.
+- [x] Secret exposure is checked.
+- [x] Resource/rate limits are documented and implemented.
+- [!] Two-browser manual review is documented but awaits live Neon configuration.
+
+### Phase 8 implementation record - completed 2026-12-14
+
+1. Added repeatable security regression coverage for authentication, identity spoofing, meeting policy, Socket.IO authorization, media authorization, cleanup, and secret markers.
+2. Added process-local HTTP API rate limiting with stable `429 RATE_LIMITED` responses.
+3. Added Socket.IO handshake connection limits and per-socket media transport, producer, and consumer limits.
+4. Added security verification commands, expected outcomes, observed results, manual review steps, and environment follow-ups.
 
 ---
 

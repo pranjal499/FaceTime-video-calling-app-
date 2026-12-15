@@ -1,146 +1,141 @@
 import type { Request, Response } from 'express';
-import { MeetingRepository } from './meeting.repository.ts';
-import { createMeetingSchema, getMeetingSchema, listMeetingsQuerySchema } from './meeting.schema.ts'
-import 'dotenv/config';
-import { parse } from 'dotenv';
-import MeetingService from './meeting.service.ts';
-import { Param } from '@prisma/client/runtime/client';
+import { createMeetingSchema, listMeetingsQuerySchema, meetingIdSchema } from './meeting.schema.js';
+import { meetingService, MeetingServiceError } from './meeting.service.js';
 
-const meetRepository = new MeetingRepository;
-const meetServices = new MeetingService((meetRepository));
-
-export const createMeet = async (req: Request, res: Response) => {
-    const result = createMeetingSchema.safeParse(req.body);
-
-    if (!result.success) {
-        return res.status(400)
-            .json({
-                message: "Invalid meeting data",
-                errors: result.error.flatten
-            });
+function sendMeetingError(res: Response, error: unknown) {
+    if (error instanceof MeetingServiceError) {
+        return res.status(error.statusCode).json({
+            error: { code: error.code, message: error.message },
+        });
     }
 
-    const { title, scheduledAt } = result.data;
-
-    // temp host id: 
-    const hostId = process.env.TEST_USER_ID;
-    if (!hostId) return;
-
-    const meeting = meetRepository.create({
-        hostId,
-        title,
-        scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined
+    return res.status(500).json({
+        error: {
+            code: 'MEETING_SERVICE_ERROR',
+            message: 'The meeting operation could not be completed.',
+        },
     });
-
-
-    return res.status(201)
-        .json({
-            message: "meeting created successfully!"
-        });
 }
 
-export const getMeet = async (req: Request, res: Response) => {
-    const result = getMeetingSchema.safeParse(req.params);
+function callerId(req: Request) {
+    return req.auth?.authUserId;
+}
 
-    if (!result.success) {
-        return res.send(400)
-            .json({
-                message: "Meeting id not valid",
-                errors: result.error.flatten
-            });
+export const createMeeting = async (req: Request, res: Response) => {
+    const userId = callerId(req);
+
+    if (!userId) {
+        return res.status(401).json({ error: { code: 'AUTH_MISSING_CONTEXT', message: 'Authentication is required.' } });
     }
 
-    const { id } = result.data;
-    if (!id) return;
+    const parsed = createMeetingSchema.safeParse(req.body);
 
-    const meeting = meetRepository.findById(id);
-    return res.status(201)
-        .json({
-            data: meeting
+    if (!parsed.success) {
+        return res.status(422).json({
+            error: { code: 'INVALID_MEETING_INPUT', message: 'Meeting data is invalid.', issues: parsed.error.issues },
         });
-}
-
-export const getMeetByHostId = async (req: Request, res: Response) => {
-    const result = getMeetingSchema.safeParse(req.params);
-    if (!result.success) {
-        return res.status(400)
-            .json({
-                message: "The Host id not valid.",
-                error: result.error.flatten
-            });
     }
 
-    const { id } = result.data;
-
-    const meetings = meetRepository.findByHost(id);
-    return res.status(201)
-        .json({
-            data: meetings
+    try {
+        const meeting = await meetingService.createMeeting(userId, {
+            ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+            ...(parsed.data.scheduledAt !== undefined ? { scheduledAt: parsed.data.scheduledAt } : {}),
         });
-}
+        return res.status(201).json({ data: meeting });
+    } catch (error) {
+        return sendMeetingError(res, error);
+    }
+};
 
 export const listMeetings = async (req: Request, res: Response) => {
+    const userId = callerId(req);
+
+    if (!userId) {
+        return res.status(401).json({ error: { code: 'AUTH_MISSING_CONTEXT', message: 'Authentication is required.' } });
+    }
+
     const parsed = listMeetingsQuerySchema.safeParse(req.query);
 
     if (!parsed.success) {
-        return res.status(400)
-            .json({
-                message: "Invalid query parameters",
-                error: parsed.error.issues
-            });
+        return res.status(422).json({
+            error: { code: 'INVALID_MEETING_QUERY', message: 'Meeting query is invalid.', issues: parsed.error.issues },
+        });
     }
 
-    const result = await meetServices.listMeetings(parsed.data);
-    return res.status(200)
-        .json({
-            data: result
+    try {
+        const meetings = await meetingService.listMeetings(userId, {
+            page: parsed.data.page,
+            limit: parsed.data.limit,
+            ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
         });
+        return res.status(200).json({ data: meetings });
+    } catch (error) {
+        return sendMeetingError(res, error);
+    }
+};
+
+function getMeetingId(req: Request, res: Response) {
+    const parsed = meetingIdSchema.safeParse(req.params);
+
+    if (!parsed.success) {
+        res.status(404).json({ error: { code: 'MEETING_NOT_FOUND', message: 'Meeting not found.' } });
+        return null;
+    }
+
+    return parsed.data.meetingId;
 }
+
+export const getMeeting = async (req: Request, res: Response) => {
+    const userId = callerId(req);
+    const meetingId = getMeetingId(req, res);
+
+    if (!userId || !meetingId) {
+        return !userId ? res.status(401).json({ error: { code: 'AUTH_MISSING_CONTEXT', message: 'Authentication is required.' } }) : undefined;
+    }
+
+    try {
+        return res.status(200).json({ data: await meetingService.getMeeting(userId, meetingId) });
+    } catch (error) {
+        return sendMeetingError(res, error);
+    }
+};
+
+export const joinMeeting = async (req: Request, res: Response) => {
+    return runMeetingAction(req, res, (userId, meetingId) => meetingService.joinMeeting(userId, meetingId), 200);
+};
+
+export const leaveMeeting = async (req: Request, res: Response) => {
+    return runMeetingAction(req, res, (userId, meetingId) => meetingService.leaveMeeting(userId, meetingId), 200);
+};
 
 export const startMeeting = async (req: Request, res: Response) => {
-    const parsed = getMeetingSchema.safeParse(req.params);
-
-    if (!parsed.success) return res.status(400)
-        .json({
-            message: "Invalid meeting id",
-            error: parsed.error.issues
-        });
-
-    const result = await meetServices.startMeeting(parsed.data.id);
-    return res.status(200)
-        .json({
-            data: result
-        });
-}
+    return runMeetingAction(req, res, (userId, meetingId) => meetingService.startMeeting(userId, meetingId), 200);
+};
 
 export const endMeeting = async (req: Request, res: Response) => {
-    const parsed = getMeetingSchema.safeParse(req.params);
-
-    if (!parsed.success) return res.status(400)
-        .json({
-            message: "Invalid meeting id",
-            error: parsed.error.issues
-        });
-
-    const result = await meetServices.endMeeting(parsed.data.id);
-    return res.status(200)
-        .json({
-            data: result
-        });
-}
+    return runMeetingAction(req, res, (userId, meetingId) => meetingService.endMeeting(userId, meetingId), 200);
+};
 
 export const cancelMeeting = async (req: Request, res: Response) => {
-    const parsed = getMeetingSchema.safeParse(req.params);
+    return runMeetingAction(req, res, (userId, meetingId) => meetingService.cancelMeeting(userId, meetingId), 200);
+};
 
-    if (!parsed.success) return res.status(400)
-        .json({
-            message: "Invalid meeting id",
-            error: parsed.error.issues
-        });
+async function runMeetingAction(
+    req: Request,
+    res: Response,
+    action: (userId: string, meetingId: string) => Promise<unknown>,
+    successStatus: 200,
+) {
+    const userId = callerId(req);
+    const meetingId = getMeetingId(req, res);
 
-    const result = await meetServices.endMeeting(parsed.data.id);
-    return res.status(200)
-        .json({
-            data: result
-        });
+    if (!userId || !meetingId) {
+        return !userId ? res.status(401).json({ error: { code: 'AUTH_MISSING_CONTEXT', message: 'Authentication is required.' } }) : undefined;
+    }
+
+    try {
+        return res.status(successStatus).json({ data: await action(userId, meetingId) });
+    } catch (error) {
+        return sendMeetingError(res, error);
+    }
 }

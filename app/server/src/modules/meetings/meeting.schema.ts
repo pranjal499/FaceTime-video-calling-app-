@@ -1,12 +1,12 @@
-import {uuid, xid, z} from 'zod';
+import { z } from 'zod';
 
 export const createMeetingSchema = z.object({
     title: z.string().trim().min(1).max(120).optional(),
     scheduledAt: z.iso.datetime().optional()
-});
+}).strict();
 
-export const getMeetingSchema = z.object({
-    id: uuid()
+export const meetingIdSchema = z.object({
+    meetingId: z.uuid(),
 });
 
 export const listMeetingsQuerySchema = z.object({

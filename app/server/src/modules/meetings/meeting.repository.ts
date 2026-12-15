@@ -1,6 +1,5 @@
 import client from '../../infrastructure/database/prisma.js';
 import { MeetingStatus } from '../../generated/prisma/enums.js';
-import {MeetingPayload} from './meeting.types.ts'
 
 export class MeetingRepository {
 
@@ -9,12 +8,25 @@ export class MeetingRepository {
         title?: string,
         scheduledAt?: Date
     }) {
-        return await client.meeting.create({
-            data: {
-                hostId: data.hostId,
-                title: data.title ?? null,
-                scheduledAt: data.scheduledAt ?? null
-            },
+        return client.$transaction(async (transaction) => {
+            const meeting = await transaction.meeting.create({
+                data: {
+                    hostId: data.hostId,
+                    title: data.title ?? null,
+                    scheduledAt: data.scheduledAt ?? null,
+                },
+            });
+
+            await transaction.meetingParticipant.create({
+                data: {
+                    meetingId: meeting.id,
+                    userId: data.hostId,
+                    role: 'HOST',
+                    joinedAt: new Date(),
+                },
+            });
+
+            return meeting;
         });
     }
 
@@ -22,8 +34,50 @@ export class MeetingRepository {
         return await client.meeting.findUnique({
             where: {
                 id
-            }
-        })
+            },
+            include: {
+                participants: {
+                    select: {
+                        userId: true,
+                        role: true,
+                        leftAt: true,
+                    },
+                },
+            },
+        });
+    }
+
+    async findForUser(userId: string, params: {
+        page: number;
+        limit: number;
+        status?: 'SCHEDULED' | 'LIVE' | 'ENDED' | 'CANCELLED';
+    }) {
+        const { page, limit, status } = params;
+        const where = {
+            ...(status ? { status } : {}),
+            OR: [
+                { hostId: userId },
+                { participants: { some: { userId } } },
+            ],
+        };
+
+        const [meetings, total] = await client.$transaction([
+            client.meeting.findMany({
+                where,
+                skip: (page - 1) * limit,
+                take: limit,
+                orderBy: { createdAt: 'desc' },
+            }),
+            client.meeting.count({ where }),
+        ]);
+
+        return {
+            meetings,
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+        };
     }
 
     async findByHost(hostId: string) {
@@ -87,5 +141,34 @@ export class MeetingRepository {
             },
             data
         })
+    }
+
+    async join(meetingId: string, userId: string, role: 'HOST' | 'PARTICIPANT') {
+        return client.meetingParticipant.upsert({
+            where: { meetingId_userId: { meetingId, userId } },
+            create: {
+                meetingId,
+                userId,
+                role,
+                joinedAt: new Date(),
+            },
+            update: {
+                role,
+                joinedAt: new Date(),
+                leftAt: null,
+            },
+        });
+    }
+
+    async leave(meetingId: string, userId: string) {
+        return client.meetingParticipant.updateMany({
+            where: {
+                meetingId,
+                userId,
+                role: 'PARTICIPANT',
+                leftAt: null,
+            },
+            data: { leftAt: new Date() },
+        });
     }
 }
