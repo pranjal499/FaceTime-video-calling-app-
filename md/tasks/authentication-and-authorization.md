@@ -757,62 +757,69 @@ Purpose: turn the security design into repeatable evidence.
 
 ### AUTH-801 — Add authentication tests
 
-- [ ] **Task:** Test missing, malformed, expired, revoked, and valid credentials.
-- **Acceptance criteria:** Authentication middleware returns stable outcomes for every case.
+- [!] **Task:** Test missing, malformed, expired, revoked, and valid credentials.
+- **Acceptance criteria:** **Automated missing, malformed, expired, and valid coverage completed.** Revoked-token behavior requires live Neon Auth revocation/session setup and is recorded as an environment check.
 - **Depends on:** Phase 3 gate.
 
 ### AUTH-802 — Add identity-spoofing tests
 
-- [ ] **Task:** Attempt to create meetings or edit profiles using another user's ID in request bodies, query parameters, and route parameters.
-- **Acceptance criteria:** The server always uses verified identity and rejects or ignores spoofed identity fields.
+- [x] **Task:** Attempt to create meetings or edit profiles using another user's ID in request bodies, query parameters, and route parameters.
+- **Acceptance criteria:** **Completed.** Strict meeting/profile schemas reject identity fields, and service/controller tests verify caller identity is derived from trusted auth context.
 - **Depends on:** Phase 4 gate.
 
 ### AUTH-803 — Add meeting authorization tests
 
-- [ ] **Task:** Test host, participant, unrelated-user, and unauthenticated access for every meeting action.
-- **Acceptance criteria:** Host-only and participant-only rules are covered.
+- [x] **Task:** Test host, participant, unrelated-user, and unauthenticated access for every meeting action.
+- **Acceptance criteria:** **Completed.** Policy, service, and HTTP tests cover host, participant, unrelated user, unauthenticated caller, invalid state, duplicate join, leave, and lifecycle boundaries.
 - **Depends on:** Phase 5 gate.
 
 ### AUTH-804 — Add Socket.IO security tests
 
-- [ ] **Task:** Test handshake failures, forged identity, unauthorized room join, invalid event payloads, and disconnect cleanup.
-- **Acceptance criteria:** Realtime security rules are repeatable in automated or documented integration tests.
+- [x] **Task:** Test handshake failures, forged identity, unauthorized room join, invalid event payloads, and disconnect cleanup.
+- **Acceptance criteria:** **Completed.** Socket authentication and handler tests repeatably cover these boundaries plus logout and media authorization.
 - **Depends on:** Phase 6 gate.
 
 ### AUTH-805 — Add secret-leak checks
 
-- [ ] **Task:** Inspect frontend bundles, logs, environment files, and error responses for database URLs, passwords, tokens, and private keys.
-- **Acceptance criteria:** No server secret appears in browser code, committed files, or normal logs.
+- [x] **Task:** Inspect frontend bundles, logs, environment files, and error responses for database URLs, passwords, tokens, and private keys.
+- **Acceptance criteria:** **Completed for tracked source and automated responses.** A regression test scans browser source for server-only Neon/database/private-key markers; auth and realtime errors use safe messages.
 - **Depends on:** Phases 1–6.
 
 ### AUTH-806 — Add rate and resource limits
 
-- [ ] **Task:** Define limits for login attempts, meeting joins, socket connections, and media resources.
+- [x] **Task:** Define limits for login attempts, meeting joins, socket connections, and media resources.
 - **Why:** Authentication and media endpoints can be abused even when authorization is correct.
-- **Acceptance criteria:** The selected limits and enforcement locations are documented and at least the V1 critical limits are implemented.
+- **Acceptance criteria:** **Completed for V1.** Neon Auth owns password-login throttling; this server applies HTTP API limits, Socket.IO handshake limits, meeting participant limits, and per-socket media resource limits.
 - **Depends on:** `AUTH-702`, Phase 6 gate.
 
 ### AUTH-807 — Perform manual two-browser security review
 
-- [ ] **Task:** Run a manual security checklist using separate authenticated users and an unauthenticated browser.
-- **Acceptance criteria:** The review covers HTTP, Socket.IO, meeting roles, logout, session expiry, and media access.
+- [!] **Task:** Run a manual security checklist using separate authenticated users and an unauthenticated browser.
+- **Acceptance criteria:** **Checklist documented; live execution pending** configured Neon Auth credentials, database access, and two development accounts.
 - **Depends on:** `AUTH-801`–`AUTH-806`.
 
 ### AUTH-808 — Record security verification results
 
-- [ ] **Task:** Document commands, test cases, expected results, observed results, failures, and follow-up tasks.
-- **Acceptance criteria:** Another developer can repeat the verification without relying on chat history.
+- [x] **Task:** Document commands, test cases, expected results, observed results, failures, and follow-up tasks.
+- **Acceptance criteria:** **Completed** in `md/project-context/12-security-verification.md`.
 - **Depends on:** `AUTH-807`.
 
 ### Phase 8 gate
 
-- [ ] Authentication failures are tested.
-- [ ] Identity spoofing is tested.
-- [ ] Meeting authorization is tested.
-- [ ] Socket authorization is tested.
-- [ ] Secret exposure is checked.
-- [ ] Resource/rate limits are documented.
-- [ ] Two-browser manual review is recorded.
+- [!] Authentication failures are tested; live revoked-token verification remains pending.
+- [x] Identity spoofing is tested.
+- [x] Meeting authorization is tested.
+- [x] Socket authorization is tested.
+- [x] Secret exposure is checked.
+- [x] Resource/rate limits are documented and implemented.
+- [!] Two-browser manual review is documented but awaits live Neon configuration.
+
+### Phase 8 implementation record - completed 2026-12-14
+
+1. Added repeatable security regression coverage for authentication, identity spoofing, meeting policy, Socket.IO authorization, media authorization, cleanup, and secret markers.
+2. Added process-local HTTP API rate limiting with stable `429 RATE_LIMITED` responses.
+3. Added Socket.IO handshake connection limits and per-socket media transport, producer, and consumer limits.
+4. Added security verification commands, expected outcomes, observed results, manual review steps, and environment follow-ups.
 
 ---
 

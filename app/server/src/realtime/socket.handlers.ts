@@ -12,6 +12,7 @@ import {
     signalingPayloadSchema,
 } from './socket.schema.js';
 import type { RealtimeSocket } from './socket.types.js';
+import { getRealtimeLimits } from './socket.limits.js';
 
 type RealtimeMeetingService = Pick<typeof meetingService, 'joinMeeting' | 'leaveMeeting'>;
 type Ack = (response: unknown) => void;
@@ -45,6 +46,7 @@ export function registerSocketHandlers(
     service: RealtimeMeetingService = meetingService,
     mediaManager = new MediaResourceManager(),
 ) {
+    const mediaLimits = getRealtimeLimits();
     const cleanupSocket = async () => {
         mediaManager.removeSocket(socket.id);
         const memberships = roomManager.removeSocket(socket.id);
@@ -167,7 +169,11 @@ export function registerSocketHandlers(
             socketId: socket.id,
             authUserId: socket.data.authUserId,
             direction,
-        });
+        }, mediaLimits.transportsPerSocket);
+        if (!transport) {
+            emitError(socket, ack, 'MEDIA_RESOURCE_LIMIT', 'This socket has reached its media transport limit.');
+            return;
+        }
         ack?.({ ok: true, data: { transportId: transport.id, direction } });
     });
 
@@ -192,7 +198,11 @@ export function registerSocketHandlers(
             socketId: socket.id,
             authUserId: socket.data.authUserId,
             kind,
-        });
+        }, mediaLimits.producersPerSocket);
+        if (!producer) {
+            emitError(socket, ack, 'MEDIA_RESOURCE_LIMIT', 'This socket has reached its media producer limit.');
+            return;
+        }
         socket.to(roomName(meetingId)).emit('media:producer-created', {
             meetingId,
             producerId: producer.id,
@@ -224,7 +234,11 @@ export function registerSocketHandlers(
             meetingId,
             socketId: socket.id,
             authUserId: socket.data.authUserId,
-        });
+        }, mediaLimits.consumersPerSocket);
+        if (!consumer) {
+            emitError(socket, ack, 'MEDIA_RESOURCE_LIMIT', 'This socket has reached its media consumer limit.');
+            return;
+        }
         ack?.({ ok: true, data: { consumerId: consumer.id, producerId } });
     });
 

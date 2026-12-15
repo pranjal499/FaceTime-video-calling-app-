@@ -102,3 +102,11 @@ The actual Neon URL and credentials are intentionally not recorded here.
 - `MAX_MEETING_PARTICIPANTS` is a server-only limit with a default of 8 and valid range 2-100. It is enforced before durable joins, while realtime media events additionally require active socket membership.
 - `media:create-transport` requires membership and stores the trusted socket/user/meeting scope. `media:produce` requires a same-room send transport owned by that socket. `media:consume` requires a same-room receive transport and a producer from the same meeting.
 - `MediaResourceManager` is the authorization/lifecycle seam for the future mediasoup integration. It tracks resource ownership and transitively removes dependent resources on leave, logout, or disconnect.
+
+## Phase 8 security hardening
+
+- The HTTP API has a process-local per-client-IP limiter with a default of 120 requests per 60 seconds and a stable `429 RATE_LIMITED` response.
+- Socket.IO handshakes are limited to 20 per address per 60 seconds. Media resources are limited per socket to 4 transports, 4 producers, and 16 consumers by default.
+- Limits are configurable through server-only environment variables and must use a shared gateway/store when the server is scaled beyond one process.
+- Browser-source regression tests reject server-only Neon/database configuration and private-key markers. Real environment files are not committed or scanned as source.
+- The repeatable verification record and pending live checks are documented in `md/project-context/12-security-verification.md`.

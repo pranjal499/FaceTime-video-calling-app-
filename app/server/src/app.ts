@@ -3,10 +3,14 @@ import dotenv from 'dotenv';
 import meetingRouter from './modules/meetings/meeting.routes.js'
 import userRouter from './modules/user/user.routes.js'
 import authRouter from './modules/auth/auth.routes.js'
+import { createRateLimit, getRateLimitConfiguration } from './modules/security/rate-limit.js';
 
 dotenv.config();
 
 const app: Application = express();
+const rateLimitConfiguration = getRateLimitConfiguration();
+
+app.use('/api', createRateLimit(rateLimitConfiguration));
 
 app.use((req, res, next) => {
     const allowedOrigin = process.env.FRONTEND_URL?.trim();

@@ -26,3 +26,10 @@ test('media resources can be cleaned for one meeting without affecting another',
     assert.equal(manager.getTransport('meeting-a-transport'), null);
     assert.equal(manager.getTransport('meeting-b-transport')?.id, 'meeting-b-transport');
 });
+
+test('media resources enforce per-socket resource limits', () => {
+    const manager = new MediaResourceManager();
+    const input = { meetingId: 'meeting-a', socketId: 'socket-1', authUserId: 'user-1', direction: 'send' as const };
+    assert.ok(manager.createTransport({ id: 'transport-1', ...input }, 1));
+    assert.equal(manager.createTransport({ id: 'transport-2', ...input }, 1), null);
+});
